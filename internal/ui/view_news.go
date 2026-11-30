@@ -31,6 +31,8 @@ type newsView struct {
 	footerDot      *canvas.Text
 	updated        *canvas.Text
 	infoButton     *widget.Button
+	settingsButton *toolbarButton
+	settingsView   *sourcesView
 	separators     []*canvas.Rectangle
 	topShadow      *canvas.LinearGradient
 	refreshButton  *toolbarButton
@@ -69,6 +71,15 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 
 	view.refreshButton = newToolbarButton(icRefresh, false, view.refresh)
 	view.refreshButton.setIconFrames(refreshIconFrames())
+	var navigator *pageNavigator
+	var settingsContent fyne.CanvasObject
+	view.settingsButton = newToolbarButton(icSettings, false, func() {
+		if navigator == nil || settingsContent == nil {
+			return
+		}
+		view.settingsView.rebuildSources()
+		navigator.navigate(settingsContent, true)
+	})
 	view.brandIcon = widget.NewIcon(themeIcon(a.Settings().ThemeVariant(), icEyeLight, icEye))
 	brand := container.New(layout.NewCustomPaddedHBoxLayout(6),
 		container.New(layout.NewCustomPaddedLayout(4, 0, 0, 0),
@@ -78,8 +89,7 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	)
 	actions := container.New(layout.NewCustomPaddedHBoxLayout(8),
 		view.refreshButton,
-		newToolbarButton(icLink, false, func() { showSourcesWindow(a, client, view.refresh) }),
-		newToolbarButton(icPower, true, a.Quit),
+		view.settingsButton,
 	)
 	header := container.New(layout.NewCustomPaddedLayout(8, 8, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(0), brand, layout.NewSpacer(), actions),
@@ -120,13 +130,17 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 		nil,
 		scrolledList,
 	)
+	view.settingsView = newSourcesView(a, client, view.refresh)
+	settingsContent = view.settingsView.content(func() { navigator.navigate(view.content, false) }, a.Quit)
+	navigator = newPageNavigator(view.content)
 	observeTheme(a, func(variant fyne.ThemeVariant) {
 		view.refreshTheme(variant)
+		view.settingsView.refreshTheme(variant)
 		refreshAuxiliaryWindowsTheme(variant)
 	})
 	view.refresh()
 	view.startPolling()
-	return view.content
+	return navigator.content
 }
 
 func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
@@ -140,6 +154,9 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.updated.Color = systemColorForVariant(statusMetadataColorName, variant)
 	v.updated.Refresh()
 	v.infoButton.SetIcon(themeIcon(variant, icInfoLight, icInfo))
+	if v.settingsButton != nil {
+		v.settingsButton.Refresh()
+	}
 	for _, line := range v.separators {
 		line.FillColor = systemColorForVariant(theme.ColorNameInputBorder, variant)
 		line.Refresh()
@@ -165,7 +182,9 @@ func (v *newsView) refresh() {
 			v.refreshButton.setLoading(false)
 		}
 		snapshot := articleSnapshot{Articles: []news.Article{}}
-		if cacheErr := saveArticleSnapshot(v.app.Preferences(), snapshot); cacheErr != nil {
+		if len(loadSources(v.app)) > 0 {
+			snapshot = loadArticleSnapshot(v.app.Preferences())
+		} else if cacheErr := saveArticleSnapshot(v.app.Preferences(), snapshot); cacheErr != nil {
 			slog.Error("limpar cache de notícias", "error", cacheErr)
 		}
 		v.render(snapshot, nil)

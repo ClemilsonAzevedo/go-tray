@@ -1,7 +1,9 @@
 package ui
 
 import (
+	"context"
 	"image/color"
+	"slices"
 	"testing"
 	"time"
 
@@ -104,6 +106,46 @@ func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
 		t.Error("refresh should stop loading when there are no sources")
 	}
 }
+
+func TestNewsViewRefreshesSourcesWithLegacyDisabledPreference(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	sources := []string{"https://example.com/feed.xml"}
+	app.Preferences().SetStringList(sourcesKey, sources)
+	app.Preferences().SetStringList("disabled-sources", sources)
+
+	calls := make(chan []string, 1)
+
+	view := &newsView{
+		app:           app,
+		client:        sourceCaptureService{calls: calls},
+		list:          container.NewVBox(),
+		count:         canvas.NewText("0 artigos", color.Black),
+		updated:       canvas.NewText("", color.Black),
+		refreshButton: newToolbarButton(icRefresh, false, nil),
+	}
+	view.refresh()
+
+	select {
+	case got := <-calls:
+		if !slices.Equal(got, sources) {
+			t.Errorf("fetched sources = %v, want %v", got, sources)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("refresh did not fetch configured sources")
+	}
+}
+
+type sourceCaptureService struct {
+	calls chan []string
+}
+
+func (s sourceCaptureService) FetchArticles(_ context.Context, sources []string) (news.Response, error) {
+	s.calls <- sources
+	return news.Response{}, nil
+}
+
+func (sourceCaptureService) ValidateFeed(context.Context, string) error { return nil }
 
 func TestNewsViewIgnoresFetchAfterSourcesRemoved(t *testing.T) {
 	app := fyneTest.NewApp()
