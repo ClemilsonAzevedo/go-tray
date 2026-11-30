@@ -14,26 +14,37 @@ import (
 
 type toolbarButton struct {
 	widget.BaseWidget
-	content       fyne.CanvasObject
-	background    *canvas.Circle
-	icon          *canvas.Image
-	iconResource  fyne.Resource
-	iconFrames    []fyne.Resource
-	iconAnimation *fyne.Animation
-	onTap         func()
-	animation     *fyne.Animation
-	danger        bool
-	enabled       bool
-	hovered       bool
-	loading       bool
+	content            fyne.CanvasObject
+	background         *canvas.Circle
+	focusRing          *canvas.Circle
+	icon               *canvas.Image
+	iconResource       fyne.Resource
+	iconFrames         []fyne.Resource
+	iconAnimation      *fyne.Animation
+	pressTimer         *time.Timer
+	onTap              func()
+	animation          *fyne.Animation
+	accessibilityLabel string
+	danger             bool
+	enabled            bool
+	hovered            bool
+	loading            bool
+	focused            bool
+	pressed            bool
 }
 
-func newToolbarButton(icon fyne.Resource, danger bool, onTap func()) *toolbarButton {
+func newToolbarButton(icon fyne.Resource, danger bool, onTap func(), actionName ...string) *toolbarButton {
+	label := icon.Name()
+	if len(actionName) > 0 && actionName[0] != "" {
+		label = actionName[0]
+	}
 	button := &toolbarButton{
-		background: canvas.NewCircle(toolbarButtonColor(danger, false)),
-		onTap:      onTap,
-		danger:     danger,
-		enabled:    true,
+		background:         canvas.NewCircle(buttonStateColor(danger, true, false, false)),
+		focusRing:          &canvas.Circle{FillColor: color.Transparent, StrokeColor: color.Transparent, StrokeWidth: 1},
+		onTap:              onTap,
+		accessibilityLabel: label,
+		danger:             danger,
+		enabled:            true,
 	}
 	button.icon = canvas.NewImageFromResource(icon)
 	button.icon.FillMode = canvas.ImageFillContain
@@ -43,6 +54,7 @@ func newToolbarButton(icon fyne.Resource, danger bool, onTap func()) *toolbarBut
 		fyne.NewSize(28, 28),
 		container.NewStack(
 			button.background,
+			button.focusRing,
 			container.NewCenter(iconFrame),
 		),
 	)
@@ -59,9 +71,32 @@ func (b *toolbarButton) MinSize() fyne.Size {
 }
 
 func (b *toolbarButton) Tapped(*fyne.PointEvent) {
-	if b.enabled && b.onTap != nil {
-		b.onTap()
+	if !b.enabled || b.loading || b.onTap == nil {
+		return
 	}
+	if b.pressTimer != nil {
+		b.pressTimer.Stop()
+		b.pressTimer = nil
+	}
+	b.pressed = true
+	if b.animation != nil {
+		b.animation.Stop()
+		b.animation = nil
+	}
+	b.refreshVisualState()
+	var timer *time.Timer
+	timer = time.AfterFunc(120*time.Millisecond, func() {
+		fyne.Do(func() {
+			if b.pressTimer != timer {
+				return
+			}
+			b.pressed = false
+			b.pressTimer = nil
+			b.refreshVisualState()
+		})
+	})
+	b.pressTimer = timer
+	b.onTap()
 }
 
 func (b *toolbarButton) Cursor() desktop.Cursor {
@@ -83,17 +118,66 @@ func (b *toolbarButton) MouseOut() {
 
 func (b *toolbarButton) Disable() {
 	b.enabled = false
-	b.setHovered(false)
-	b.Refresh()
+	b.hovered = false
+	b.focused = false
+	b.pressed = false
+	if b.animation != nil {
+		b.animation.Stop()
+		b.animation = nil
+	}
+	b.stopPressFeedback()
 }
 
 func (b *toolbarButton) Enable() {
+	if b.loading {
+		return
+	}
 	b.enabled = true
-	b.Refresh()
+	b.refreshVisualState()
+}
+
+func (b *toolbarButton) Disabled() bool { return !b.enabled }
+
+func (b *toolbarButton) AccessibilityLabel() string { return b.accessibilityLabel }
+
+func (b *toolbarButton) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
+
+func (b *toolbarButton) FocusGained() {
+	if !b.enabled {
+		return
+	}
+	b.focused = true
+	b.refreshVisualState()
+}
+
+func (b *toolbarButton) FocusLost() {
+	b.focused = false
+	b.refreshVisualState()
+}
+
+func (b *toolbarButton) TypedRune(rune) {}
+
+func (b *toolbarButton) TypedKey(event *fyne.KeyEvent) {
+	if !b.focused || !b.enabled || event == nil {
+		return
+	}
+	switch event.Name {
+	case fyne.KeyReturn, fyne.KeyEnter, fyne.KeySpace:
+		b.Tapped(nil)
+	}
 }
 
 func (b *toolbarButton) setIconFrames(frames []fyne.Resource) {
 	b.iconFrames = frames
+}
+
+func (b *toolbarButton) stopPressFeedback() {
+	if b.pressTimer != nil {
+		b.pressTimer.Stop()
+		b.pressTimer = nil
+	}
+	b.pressed = false
+	b.refreshVisualState()
 }
 
 func (b *toolbarButton) setIcon(resource fyne.Resource) {
@@ -146,7 +230,7 @@ func (b *toolbarButton) setHovered(hovered bool) {
 	if b.animation != nil {
 		b.animation.Stop()
 	}
-	target := toolbarButtonColor(b.danger, hovered)
+	target := buttonStateColor(b.danger, b.enabled, hovered, b.pressed)
 	b.animation = canvas.NewColorRGBAAnimation(
 		b.background.FillColor,
 		target,
@@ -160,19 +244,51 @@ func (b *toolbarButton) setHovered(hovered bool) {
 }
 
 func toolbarButtonColor(danger, hovered bool) color.NRGBA {
+	return buttonStateColor(danger, true, hovered, false)
+}
+
+func buttonStateColor(danger, enabled, hovered, pressed bool) color.NRGBA {
 	colorName := theme.ColorNameForeground
 	if danger {
 		colorName = theme.ColorNameError
 	}
-	if hovered {
-		if !danger {
-			colorName = theme.ColorNamePrimary
-		}
-		fill := color.NRGBAModel.Convert(systemColor(colorName)).(color.NRGBA)
-		fill.A = 0x38
-		return fill
+	if !enabled {
+		colorName = theme.ColorNameDisabled
+	} else if !danger && (hovered || pressed) {
+		colorName = theme.ColorNamePrimary
 	}
 	fill := color.NRGBAModel.Convert(systemColor(colorName)).(color.NRGBA)
-	fill.A = 0x1F
+	switch {
+	case !enabled:
+		fill.A = 0x18
+	case pressed:
+		fill.A = 0x90
+	case hovered:
+		if danger {
+			fill.A = 0x50
+		} else {
+			fill.A = color.NRGBAModel.Convert(systemColor(theme.ColorNameHover)).(color.NRGBA).A
+		}
+	default:
+		fill.A = 0x1F
+	}
 	return fill
+}
+
+func (b *toolbarButton) refreshVisualState() {
+	b.background.FillColor = buttonStateColor(b.danger, b.enabled, b.hovered, b.pressed)
+	b.background.Refresh()
+	focusColor := color.NRGBAModel.Convert(systemColor(theme.ColorNamePrimary)).(color.NRGBA)
+	if b.focused && b.enabled {
+		b.focusRing.StrokeColor = focusColor
+	} else {
+		focusColor.A = 0
+		b.focusRing.StrokeColor = focusColor
+	}
+	b.focusRing.Refresh()
+	b.icon.Translucency = 0
+	if !b.enabled {
+		b.icon.Translucency = 0.48
+	}
+	b.icon.Refresh()
 }

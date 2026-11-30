@@ -62,6 +62,42 @@ func TestTappableRestoresItsInitialBackground(t *testing.T) {
 	}
 }
 
+func TestTappableExposesNameAndKeyboardActivation(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	tapped := 0
+	background := canvas.NewRectangle(cardColor())
+	item := newTappable(container.NewStack(background), background, func() { tapped++ }, "Sair do Look News")
+	accessible, ok := any(item).(fyne.Accessible)
+	if !ok {
+		t.Fatal("custom action should expose Fyne accessibility information")
+	}
+	if got, want := accessible.AccessibilityLabel(), "Sair do Look News"; got != want {
+		t.Errorf("accessible name = %q, want %q", got, want)
+	}
+	if got := accessible.AccessibilityRole(); got != fyne.AccessibleRoleButton {
+		t.Errorf("accessible role = %v, want button", got)
+	}
+
+	keyboard, ok := any(item).(interface {
+		FocusGained()
+		TypedKey(*fyne.KeyEvent)
+	})
+	if !ok {
+		t.Fatal("custom action should accept keyboard focus and activation")
+	}
+	initial := color.NRGBAModel.Convert(background.FillColor).(color.NRGBA)
+	keyboard.FocusGained()
+	if got := color.NRGBAModel.Convert(background.FillColor).(color.NRGBA); got == initial {
+		t.Fatal("keyboard focus should activate a visible focus state")
+	}
+	keyboard.TypedKey(&fyne.KeyEvent{Name: fyne.KeyReturn})
+	if tapped != 1 {
+		t.Errorf("keyboard activation count = %d, want 1", tapped)
+	}
+}
+
 func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
@@ -70,7 +106,10 @@ func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {
 	button.setIconFrames(refreshIconFrames())
 	button.content.Resize(fyne.NewSize(28, 28))
 	stack := button.content.(*fyne.Container).Objects[0].(*fyne.Container)
-	center := stack.Objects[1].(*fyne.Container)
+	if len(stack.Objects) != 3 {
+		t.Fatalf("toolbar button layers = %d, want background, focus, and icon", len(stack.Objects))
+	}
+	center := stack.Objects[2].(*fyne.Container)
 	iconFrame := center.Objects[0]
 	if got, want := iconFrame.Position(), fyne.NewPos(5, 5); got != want {
 		t.Errorf("icon position = %v, want centered at %v", got, want)

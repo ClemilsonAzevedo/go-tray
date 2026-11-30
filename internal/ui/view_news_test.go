@@ -355,7 +355,7 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 		count:          canvas.NewText("1 artigo", color.Black),
 		footerDot:      canvas.NewText("·", color.Black),
 		updated:        canvas.NewText("atualizado agora", color.Black),
-		infoButton:     widget.NewButtonWithIcon("", icInfo, nil),
+		infoButton:     newToolbarButton(iconForAction(iconInfo, theme.VariantLight), false, nil, "Sobre o Look News"),
 		refreshButton:  newToolbarButton(iconForAction(iconRefresh, theme.VariantLight), false, nil),
 		settingsButton: newToolbarButton(iconForAction(iconSettings, theme.VariantLight), false, nil),
 		separators:     []*canvas.Rectangle{canvas.NewRectangle(color.Black)},
@@ -371,9 +371,7 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	if got, want := view.brandIcon.Resource.Name(), icEye.Name(); got != want {
 		t.Errorf("brand icon = %q, want %q", got, want)
 	}
-	if got, want := view.infoButton.Icon.Name(), icInfo.Name(); got != want {
-		t.Errorf("about icon = %q, want %q", got, want)
-	}
+	assertActionIconResource(t, view.infoButton.icon.Resource, iconInfo, theme.VariantDark)
 	assertActionIconResource(t, view.refreshButton.icon.Resource, iconRefresh, theme.VariantDark)
 	assertActionIconResource(t, view.settingsButton.icon.Resource, iconSettings, theme.VariantDark)
 
@@ -388,6 +386,36 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	if !sameArticles(view.rendered, []news.Article{article}) {
 		t.Errorf("theme refresh changed rendered article data: %v", view.rendered)
 	}
+}
+
+func TestNewsInfoActionUsesSharedToolbarButton(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{})
+
+	content, _ := Content(app, nil)
+	button := findToolbarButton(content, "Sobre o Look News")
+	if button == nil {
+		t.Fatal("info action should use the shared toolbar button styling")
+	}
+	if got, want := button.MinSize(), fyne.NewSize(28, 28); got != want {
+		t.Errorf("info button size = %v, want the shared toolbar target %v", got, want)
+	}
+}
+
+func findToolbarButton(object fyne.CanvasObject, label string) *toolbarButton {
+	if button, ok := object.(*toolbarButton); ok && button.AccessibilityLabel() == label {
+		return button
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if button := findToolbarButton(child, label); button != nil {
+				return button
+			}
+		}
+	}
+	return nil
 }
 
 func findCanvasText(object fyne.CanvasObject, text string) *canvas.Text {

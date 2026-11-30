@@ -19,6 +19,7 @@ func TestActionIconsUseCanonicalSymbolsAndSemanticColors(t *testing.T) {
 		iconSettings:     {symbol: "gearshape", color: articleMetadataSecondaryColorName},
 		iconExternalLink: {symbol: "arrow.up.right.square", color: articleMetadataSecondaryColorName},
 		iconBack:         {symbol: "chevron.left", color: articleMetadataSecondaryColorName},
+		iconInfo:         {symbol: "info.circle", color: articleMetadataSecondaryColorName},
 		iconClose:        {symbol: "xmark", color: articleMetadataSecondaryColorName},
 		iconDelete:       {symbol: "trash", color: theme.ColorNameError},
 	}

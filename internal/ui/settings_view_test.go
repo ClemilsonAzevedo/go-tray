@@ -48,7 +48,7 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 		assertActionIconResource(t, view.addButton.Icon, iconAddFeed, variant)
 		assertActionIconResource(t, view.submitButton.Icon, iconAddFeed, variant)
 		assertActionIconResource(t, view.cancelButton.Icon, iconClose, variant)
-		assertActionIconResource(t, view.backButton.Icon, iconBack, variant)
+		assertActionIconResource(t, view.backButton.iconResource, iconBack, variant)
 
 		buttons, _ := sourceRowActions(view.rows.Objects[0])
 		if len(buttons) != 1 {

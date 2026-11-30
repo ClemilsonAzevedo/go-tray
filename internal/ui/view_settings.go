@@ -30,12 +30,13 @@ type sourcesView struct {
 	panelBorder    *canvas.Rectangle
 	exitBackground *canvas.Rectangle
 	exitLabel      *canvas.Text
+	exitButton     *tappable
 	entry          *widget.Entry
 	status         *widget.Label
 	addButton      *widget.Button
-	submitButton   *widget.Button
-	cancelButton   *widget.Button
-	backButton     *widget.Button
+	submitButton   *namedIconButton
+	cancelButton   *namedIconButton
+	backButton     *toolbarButton
 	addForm        *fyne.Container
 	busy           bool
 }
@@ -52,13 +53,10 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 	variant := app.Settings().ThemeVariant()
 	view.entry.SetPlaceHolder("https://site.com/feed.xml")
 	view.status.Hide()
-	view.addButton = widget.NewButtonWithIcon("Adicionar feed", iconForAction(iconAddFeed, variant), view.showAddForm)
+	view.addButton = newActionButton("Adicionar feed", iconForAction(iconAddFeed, variant), view.showAddForm)
 	view.addButton.Alignment = widget.ButtonAlignLeading
-	view.addButton.Importance = widget.LowImportance
-	view.submitButton = widget.NewButtonWithIcon("", iconForAction(iconAddFeed, variant), view.addSource)
-	view.cancelButton = widget.NewButtonWithIcon("", iconForAction(iconClose, variant), view.hideAddForm)
-	view.submitButton.Importance = widget.LowImportance
-	view.cancelButton.Importance = widget.LowImportance
+	view.submitButton = newNamedIconButton("Adicionar fonte", iconForAction(iconAddFeed, variant), view.addSource)
+	view.cancelButton = newNamedIconButton("Cancelar adição de fonte", iconForAction(iconClose, variant), view.hideAddForm)
 	view.submitButton.Disable()
 	view.addForm = container.NewVBox(
 		container.NewBorder(nil, nil, nil, container.NewHBox(view.cancelButton, view.submitButton), view.entry),
@@ -77,8 +75,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	v.heading = canvas.NewText("FONTES", systemColorForVariant(theme.ColorNameDisabled, variant))
 	applyTypography(v.heading, typographyMetadata)
 
-	v.backButton = widget.NewButtonWithIcon("", iconForAction(iconBack, variant), onBack)
-	v.backButton.Importance = widget.LowImportance
+	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, onBack, "Voltar às notícias")
 	header := container.New(
 		layout.NewCustomPaddedLayout(8, 8, 12, 12),
 		container.New(layout.NewCustomPaddedHBoxLayout(10), v.backButton, v.title),
@@ -102,8 +99,8 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	exitLabel := canvas.NewText("Sair do Look News", systemColorForVariant(theme.ColorNameError, variant))
 	applyTypography(exitLabel, typographyState)
 	v.exitLabel = exitLabel
-	exitButton := newTappable(container.NewStack(exitBackground, container.NewCenter(exitLabel)), exitBackground, onQuit)
-	footer := container.New(layout.NewCustomPaddedLayout(8, 14, 14, 14), exitButton)
+	v.exitButton = newTappable(container.NewStack(exitBackground, container.NewCenter(exitLabel)), exitBackground, onQuit, "Sair do Look News")
+	footer := container.New(layout.NewCustomPaddedLayout(8, 14, 14, 14), v.exitButton)
 
 	v.rebuildSources()
 	return container.NewBorder(header, footer, nil, nil, body)
@@ -124,16 +121,22 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.panelBorder.Refresh()
 	}
 	if v.exitBackground != nil {
-		v.exitBackground.FillColor = systemColorForVariant(theme.ColorNameBackground, variant)
+		fillColor := systemColorForVariant(theme.ColorNameBackground, variant)
+		v.exitBackground.FillColor = fillColor
 		v.exitBackground.StrokeColor = borderColor
-		v.exitBackground.Refresh()
+		if v.exitButton != nil {
+			v.exitButton.setRestColors(fillColor, borderColor)
+		} else {
+			v.exitBackground.Refresh()
+		}
 	}
 	if v.exitLabel != nil {
 		v.exitLabel.Color = systemColorForVariant(theme.ColorNameError, variant)
 		v.exitLabel.Refresh()
 	}
 	if v.backButton != nil {
-		v.backButton.SetIcon(iconForAction(iconBack, variant))
+		v.backButton.setIcon(iconForAction(iconBack, variant))
+		v.backButton.refreshVisualState()
 	}
 	if v.addButton != nil {
 		v.addButton.SetIcon(iconForAction(iconAddFeed, variant))
@@ -166,7 +169,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	for _, source := range sources {
 		label := labelWithTypography(source, fyne.TextAlignLeading, typographyMetadata)
 		label.Truncation = fyne.TextTruncateEllipsis
-		removeButton := newToolbarButton(iconForAction(iconDelete, variant), true, func() { v.removeSource(source) })
+		removeButton := newToolbarButton(iconForAction(iconDelete, variant), true, func() { v.removeSource(source) }, "Remover fonte")
 		actions := container.NewHBox(removeButton)
 		rowContent := container.New(
 			layout.NewCustomPaddedLayout(8, 8, 10, 10),

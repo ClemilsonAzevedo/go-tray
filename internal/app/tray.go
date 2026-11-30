@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver/desktop"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/native"
+	"github.com/clemilsonazevedo/look-news/go-tray/internal/ui"
 )
 
 //go:embed assets/icon.png
@@ -27,14 +28,11 @@ func trayIcon() fyne.Resource {
 	return appIcon()
 }
 
-// setupTray configures the tray icon, popup and quit menu.
-func setupTray(a fyne.App, desk desktop.App, w fyne.Window) {
+// setupTray configures the tray icon, popup and app command menu.
+func setupTray(a fyne.App, desk desktop.App, w fyne.Window, commands ui.Commands) {
 	desk.SetSystemTrayIcon(trayIcon())
 	desk.SetSystemTrayWindow(w)
-
-	quit := fyne.NewMenuItem("Sair do Look News", func() { a.Quit() })
-	quit.IsQuit = true
-	desk.SetSystemTrayMenu(fyne.NewMenu("Look News", quit))
+	desk.SetSystemTrayMenu(newTrayMenu(a, commands))
 
 	// The status item must exist before its image can be marked as a template.
 	if runtime.GOOS == "darwin" {
@@ -43,4 +41,12 @@ func setupTray(a fyne.App, desk desktop.App, w fyne.Window) {
 			fyne.DoAndWait(native.MarkTrayIconTemplate)
 		}()
 	}
+}
+
+func newTrayMenu(a fyne.App, commands ui.Commands) *fyne.Menu {
+	refresh := fyne.NewMenuItem("Atualizar notícias", commands.Refresh)
+	settings := fyne.NewMenuItem("Configurações", commands.OpenSettings)
+	quit := fyne.NewMenuItem("Sair do Look News", func() { a.Quit() })
+	quit.IsQuit = true
+	return fyne.NewMenu("Look News", refresh, settings, fyne.NewMenuItemSeparator(), quit)
 }

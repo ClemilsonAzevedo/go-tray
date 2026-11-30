@@ -30,7 +30,7 @@ type newsView struct {
 	count            *canvas.Text
 	footerDot        *canvas.Text
 	updated          *canvas.Text
-	infoButton       *widget.Button
+	infoButton       *toolbarButton
 	settingsButton   *toolbarButton
 	settingsView     *sourcesView
 	separators       []*canvas.Rectangle
@@ -51,7 +51,7 @@ const (
 	articleEntryStagger      = 45 * time.Millisecond
 )
 
-func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
+func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands) {
 	view := &newsView{
 		app:     a,
 		client:  client,
@@ -69,17 +69,18 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	applyTypography(view.title, typographyScreenTitle)
 
 	variant := a.Settings().ThemeVariant()
-	view.refreshButton = newToolbarButton(iconForAction(iconRefresh, variant), false, view.refresh)
+	view.refreshButton = newToolbarButton(iconForAction(iconRefresh, variant), false, view.refresh, "Atualizar notícias")
 	view.refreshButton.setIconFrames(refreshIconFrames())
 	var navigator *pageNavigator
 	var settingsContent fyne.CanvasObject
-	view.settingsButton = newToolbarButton(iconForAction(iconSettings, variant), false, func() {
+	openSettings := func() {
 		if navigator == nil || settingsContent == nil {
 			return
 		}
 		view.settingsView.rebuildSources()
 		navigator.navigate(settingsContent, true)
-	})
+	}
+	view.settingsButton = newToolbarButton(iconForAction(iconSettings, variant), false, openSettings, "Configurações")
 	view.brandIcon = widget.NewIcon(themeIcon(a.Settings().ThemeVariant(), icEyeLight, icEye))
 	brand := container.New(layout.NewCustomPaddedHBoxLayout(6),
 		container.New(layout.NewCustomPaddedLayout(4, 0, 0, 0),
@@ -96,7 +97,7 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	)
 
 	view.footerDot = metadataText("·", typographyMetadata, statusMetadataColorName)
-	view.infoButton = iconButton(themeIcon(a.Settings().ThemeVariant(), icInfoLight, icInfo), func() { showAboutWindow(a) })
+	view.infoButton = newToolbarButton(iconForAction(iconInfo, variant), false, func() { showAboutWindow(a) }, "Sobre o Look News")
 	footer := container.New(layout.NewCustomPaddedLayout(6, 6, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(10),
 			view.count,
@@ -131,7 +132,7 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	})
 	view.refresh()
 	view.startPolling()
-	return navigator.content
+	return navigator.content, Commands{Refresh: view.refresh, OpenSettings: openSettings}
 }
 
 func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
@@ -140,9 +141,15 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.brandIcon.SetResource(themeIcon(variant, icEyeLight, icEye))
 	if v.refreshButton != nil {
 		v.refreshButton.setIcon(iconForAction(iconRefresh, variant))
+		v.refreshButton.refreshVisualState()
 	}
 	if v.settingsButton != nil {
 		v.settingsButton.setIcon(iconForAction(iconSettings, variant))
+		v.settingsButton.refreshVisualState()
+	}
+	if v.infoButton != nil {
+		v.infoButton.setIcon(iconForAction(iconInfo, variant))
+		v.infoButton.refreshVisualState()
 	}
 	v.count.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
 	v.count.Refresh()
@@ -154,7 +161,6 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	}
 	v.updated.Color = systemColorForVariant(updatedColorName, variant)
 	v.updated.Refresh()
-	v.infoButton.SetIcon(themeIcon(variant, icInfoLight, icInfo))
 	if v.settingsButton != nil {
 		v.settingsButton.Refresh()
 	}
@@ -426,14 +432,27 @@ func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColor
 }
 
 func (v *newsView) openArticle(rawURL string) {
-	parsed, err := url.ParseRequestURI(rawURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+	parsed, valid := parseArticleURL(rawURL)
+	if !valid {
 		slog.Warn("link de notícia inválido", "url", rawURL)
 		return
 	}
 	if err := v.app.OpenURL(parsed); err != nil {
 		slog.Error("abrir link de notícia", "error", err)
 	}
+}
+
+func isValidArticleURL(rawURL string) bool {
+	_, valid := parseArticleURL(rawURL)
+	return valid
+}
+
+func parseArticleURL(rawURL string) (*url.URL, bool) {
+	parsed, err := url.ParseRequestURI(rawURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return nil, false
+	}
+	return parsed, true
 }
 
 func (v *newsView) startPolling() {

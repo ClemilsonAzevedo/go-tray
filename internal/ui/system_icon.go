@@ -22,6 +22,7 @@ const (
 	iconSettings     iconAction = "settings"
 	iconExternalLink iconAction = "external-link"
 	iconBack         iconAction = "back"
+	iconInfo         iconAction = "info"
 	iconClose        iconAction = "close"
 	iconDelete       iconAction = "delete"
 )
@@ -38,6 +39,7 @@ var actionIcons = map[iconAction]iconDefinition{
 	iconSettings:     {symbol: "gearshape", fallback: icSettings, color: articleMetadataSecondaryColorName},
 	iconExternalLink: {symbol: "arrow.up.right.square", fallback: icExternal, color: articleMetadataSecondaryColorName},
 	iconBack:         {symbol: "chevron.left", fallback: icBack, color: articleMetadataSecondaryColorName},
+	iconInfo:         {symbol: "info.circle", fallback: icInfo, color: articleMetadataSecondaryColorName},
 	iconClose:        {symbol: "xmark", fallback: icClose, color: articleMetadataSecondaryColorName},
 	iconDelete:       {symbol: "trash", fallback: icDelete, color: theme.ColorNameError},
 }

@@ -293,8 +293,8 @@ func TestThemeUsesBrandAccentForHoverInBothVariants(t *testing.T) {
 		if hover.R != accent.R || hover.G != accent.G || hover.B != accent.B {
 			t.Errorf("hover color for variant %v = %v, want brand hue %v", variant, hover, accent)
 		}
-		if hover.A == 0 || hover.A == 0xFF {
-			t.Errorf("hover color for variant %v alpha = %d, want a subtle translucent tint", variant, hover.A)
+		if hover.A < 0x70 || hover.A == 0xFF {
+			t.Errorf("hover color for variant %v alpha = %d, want a visible translucent peach highlight", variant, hover.A)
 		}
 	}
 
@@ -304,6 +304,12 @@ func TestThemeUsesBrandAccentForHoverInBothVariants(t *testing.T) {
 	variant := app.Settings().ThemeVariant()
 	if got, want := color.NRGBAModel.Convert(cardHoverColor()).(color.NRGBA), color.NRGBAModel.Convert(look.Color(theme.ColorNameHover, variant)).(color.NRGBA); got != want {
 		t.Errorf("card hover color = %v, want shared theme hover color %v", got, want)
+	}
+}
+
+func TestThemeUsesNativePopupMenuCornerRadius(t *testing.T) {
+	if got, want := NewTheme().Size(theme.SizeNameMenuRadius), float32(12); got != want {
+		t.Errorf("menu corner radius = %v, want %v points", got, want)
 	}
 }
 

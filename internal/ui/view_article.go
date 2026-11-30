@@ -5,12 +5,14 @@ import (
 	"html"
 	"image/color"
 	"regexp"
+	"slices"
 	"strings"
 	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
+	"fyne.io/fyne/v2/driver/desktop"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
@@ -28,6 +30,7 @@ const (
 	articleTitleTextWidth        = articleTextWidth - articleExternalIconSize - articleExternalIconSpacing
 	articleHeaderSpacing         = 6
 	articleMetadataDotSize       = 2.5
+	articleReadStatePreference   = "articles-read"
 )
 
 func articleRow(article news.Article, open func(string)) fyne.CanvasObject {
@@ -40,6 +43,9 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 	sourceWidth := articleTextWidth - updated.MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize
 	sourceText := clampedText(source, sourceWidth, typographyMetadata.size, systemColorForVariant(articleMetadataSecondaryColorName, variant), typographyMetadata.style)
 	dot := canvas.NewCircle(systemColorForVariant(articleAccentColorName, variant))
+	if articleIsRead(article.Link) {
+		dot.Hide()
+	}
 	dotIcon := container.NewCenter(container.NewGridWrap(fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize), dot))
 	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), sourceText, dotIcon, updated)
 	title := clampedText(plainText(article.Title), articleTitleTextWidth, typographyArticleTitle.size, systemColorForVariant(theme.ColorNameForeground, variant), typographyArticleTitle.style)
@@ -58,10 +64,86 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 		background,
 		container.New(layout.NewCustomPaddedLayout(articleRowVerticalPadding, articleRowVerticalPadding, articleRowHorizontalPadding, articleRowHorizontalPadding), body),
 	)
-	tappable := newTappable(content, background, func() { open(article.Link) })
+	tappable := newTappable(content, background, func() { open(article.Link) }, "Abrir notícia: "+plainText(article.Title))
+	tappable.contextMenu = articleContextMenu(article.Link, open, func(link string) {
+		if app := fyne.CurrentApp(); app != nil {
+			app.Clipboard().SetContent(link)
+		}
+	}, func(read bool) {
+		if read {
+			dot.Hide()
+			return
+		}
+		dot.Show()
+	})
 	separator := canvas.NewRectangle(systemColorForVariant(articleSeparatorColorName, variant))
 	separator.SetMinSize(fyne.NewSize(articleRowWidth, 1))
 	return container.New(layout.NewCustomPaddedVBoxLayout(0), tappable, separator)
+}
+
+func articleContextMenu(link string, open, copyLink func(string), readChanged ...func(bool)) *fyne.Menu {
+	if !isValidArticleURL(link) || open == nil || copyLink == nil {
+		return nil
+	}
+	openItem := fyne.NewMenuItem("Abrir no navegador", func() { open(link) })
+	openItem.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyReturn}
+	copyItem := fyne.NewMenuItem("Copiar link", func() { copyLink(link) })
+	copyItem.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierShortcutDefault}
+	readItem := fyne.NewMenuItem("", nil)
+	var updateReadItem func(bool)
+	updateReadItem = func(isRead bool) {
+		if isRead {
+			readItem.Label = "Marcar como não lida"
+		} else {
+			readItem.Label = "Marcar como lida"
+		}
+		readItem.Action = func() {
+			nextReadState := !articleIsRead(link)
+			if !setArticleRead(link, nextReadState) {
+				return
+			}
+			updateReadItem(nextReadState)
+			if len(readChanged) > 0 && readChanged[0] != nil {
+				readChanged[0](nextReadState)
+			}
+		}
+	}
+	updateReadItem(articleIsRead(link))
+	return fyne.NewMenu("", openItem, copyItem, fyne.NewMenuItemSeparator(), readItem)
+}
+
+func articleIsRead(link string) bool {
+	if !isValidArticleURL(link) {
+		return false
+	}
+	app := fyne.CurrentApp()
+	if app == nil {
+		return false
+	}
+	return slices.Contains(app.Preferences().StringList(articleReadStatePreference), link)
+}
+
+func setArticleRead(link string, isRead bool) bool {
+	if !isValidArticleURL(link) {
+		return false
+	}
+	app := fyne.CurrentApp()
+	if app == nil {
+		return false
+	}
+	preferences := app.Preferences()
+	readLinks := preferences.StringList(articleReadStatePreference)
+	updated := make([]string, 0, len(readLinks)+1)
+	for _, current := range readLinks {
+		if current != link {
+			updated = append(updated, current)
+		}
+	}
+	if isRead {
+		updated = append(updated, link)
+	}
+	preferences.SetStringList(articleReadStatePreference, updated)
+	return true
 }
 
 func ago(value time.Time) string {
