@@ -134,15 +134,22 @@ func TestSettingsSourceListUsesOuterBorderAndBottomDividers(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	content := view.content(func() {}, func() {})
-	borders := []*canvas.Rectangle{view.panelBorder, view.exitBackground}
+	borders := []struct {
+		name   string
+		border *canvas.Rectangle
+		radius float32
+	}{
+		{name: "source group", border: view.panelBorder, radius: 12},
+		{name: "exit control", border: view.exitBackground, radius: 10},
+	}
 
 	wantColor := color.NRGBAModel.Convert(lineColor()).(color.NRGBA)
-	for i, border := range borders {
-		if border.CornerRadius <= 0 {
-			t.Errorf("rounded border %d corner radius = %v, want > 0", i, border.CornerRadius)
+	for _, item := range borders {
+		if got := item.border.CornerRadius; got != item.radius {
+			t.Errorf("%s corner radius = %v, want %v", item.name, got, item.radius)
 		}
-		if got := color.NRGBAModel.Convert(border.StrokeColor).(color.NRGBA); got != wantColor {
-			t.Errorf("rounded border %d color = %v, want %v", i, got, wantColor)
+		if got := color.NRGBAModel.Convert(item.border.StrokeColor).(color.NRGBA); got != wantColor {
+			t.Errorf("%s border color = %v, want %v", item.name, got, wantColor)
 		}
 	}
 	if containsSeparator(content) {

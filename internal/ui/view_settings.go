@@ -15,6 +15,11 @@ import (
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
 
+const (
+	settingsSourcesPanelCornerRadius float32 = 12
+	settingsExitControlCornerRadius  float32 = 10
+)
+
 type sourcesView struct {
 	app            fyne.App
 	client         news.Service
@@ -80,7 +85,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	)
 
 	panelBorder := canvas.NewRectangle(color.Transparent)
-	panelBorder.CornerRadius = 12
+	panelBorder.CornerRadius = settingsSourcesPanelCornerRadius
 	panelBorder.StrokeColor = lineColor()
 	panelBorder.StrokeWidth = 1
 	v.panelBorder = panelBorder
@@ -89,7 +94,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(8, 8, 14, 14), section))
 
 	exitBackground := canvas.NewRectangle(cardColor())
-	exitBackground.CornerRadius = 10
+	exitBackground.CornerRadius = settingsExitControlCornerRadius
 	exitBackground.StrokeColor = lineColor()
 	exitBackground.StrokeWidth = 1
 	exitBackground.SetMinSize(fyne.NewSize(48, 42))

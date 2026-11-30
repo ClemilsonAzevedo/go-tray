@@ -184,6 +184,7 @@ static void popoverInit(uintptr_t p) {
                              NSWindowCollectionBehaviorFullScreenAuxiliary];
 
     w.backgroundColor = [NSColor windowBackgroundColor];
+    w.opaque = YES;
     NSView *content = w.contentView;
     content.wantsLayer = YES;
     content.layer.cornerRadius = 12.0;
