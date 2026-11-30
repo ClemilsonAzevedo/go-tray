@@ -10,7 +10,9 @@ import (
 	"net/http"
 	"net/url"
 	"os"
+	"slices"
 	"strings"
+	"sync"
 	"time"
 )
 
@@ -36,9 +38,11 @@ type apiErrorItem struct {
 
 // Client calls the Look News API and validates RSS feed URLs.
 type Client struct {
-	baseURL    string
-	httpClient *http.Client
-	cache      httpResponseCache
+	baseURL                 string
+	httpClient              *http.Client
+	cache                   httpResponseCache
+	backgroundUpdateMu      sync.RWMutex
+	backgroundUpdateHandler func([]string, Response)
 }
 
 var _ Service = (*Client)(nil)
@@ -56,6 +60,13 @@ func NewClient() *Client {
 			Timeout: requestTimeout,
 		},
 	}
+}
+
+// SetBackgroundUpdateHandler registers a callback for successful background revalidations.
+func (c *Client) SetBackgroundUpdateHandler(handler func([]string, Response)) {
+	c.backgroundUpdateMu.Lock()
+	c.backgroundUpdateHandler = handler
+	c.backgroundUpdateMu.Unlock()
 }
 
 // FetchArticles retrieves and sorts articles from the configured RSS sources.
@@ -78,11 +89,12 @@ func (c *Client) FetchArticles(ctx context.Context, sources []string) (Response,
 		query.Add("sources", source)
 	}
 	endpoint.RawQuery = query.Encode()
+	sources = slices.Clone(sources)
 
 	requestContext, cancel := context.WithTimeout(ctx, requestTimeout)
 	defer cancel()
 
-	return c.fetchArticles(requestContext, endpoint.String())
+	return c.fetchArticles(requestContext, endpoint.String(), sources)
 }
 
 func apiErrorMessage(body []byte) string {

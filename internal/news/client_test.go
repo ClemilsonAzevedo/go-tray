@@ -250,6 +250,55 @@ func TestNewsClientRevalidatesStaleResponseInBackground(t *testing.T) {
 	}
 }
 
+func TestNewsClientPublishesBackgroundRevalidation(t *testing.T) {
+	t.Parallel()
+
+	type backgroundUpdate struct {
+		sources  []string
+		response Response
+	}
+	updates := make(chan backgroundUpdate, 1)
+	requests := 0
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+		requests++
+		if requests == 1 {
+			w.Header().Set("Cache-Control", "max-age=0, stale-while-revalidate=60")
+			w.Header().Set("ETag", `"news-v1"`)
+			_, _ = w.Write([]byte(`{"articles":[{"title":"stale"}],"total":1}`))
+			return
+		}
+
+		w.Header().Set("Cache-Control", "max-age=60, stale-while-revalidate=300")
+		w.Header().Set("ETag", `"news-v2"`)
+		_, _ = w.Write([]byte(`{"articles":[{"title":"fresh"}],"total":1}`))
+	}))
+	t.Cleanup(server.Close)
+
+	client := &Client{baseURL: server.URL, httpClient: server.Client()}
+	sources := []string{"https://one.example/feed.xml"}
+	client.SetBackgroundUpdateHandler(func(gotSources []string, response Response) {
+		updates <- backgroundUpdate{sources: gotSources, response: response}
+	})
+	if _, err := client.FetchArticles(context.Background(), sources); err != nil {
+		t.Fatalf("initial fetch: %v", err)
+	}
+	if response, err := client.FetchArticles(context.Background(), sources); err != nil || response.Articles[0].Title != "stale" {
+		t.Fatalf("stale fetch = %#v, %v; want stale response", response, err)
+	}
+
+	select {
+	case update := <-updates:
+		if !slices.Equal(update.sources, sources) {
+			t.Errorf("updated sources = %#v, want %#v", update.sources, sources)
+		}
+		if len(update.response.Articles) != 1 || update.response.Articles[0].Title != "fresh" {
+			t.Errorf("updated response = %#v, want fresh article", update.response)
+		}
+	case <-time.After(time.Second):
+		t.Fatal("background revalidation did not publish its response")
+	}
+}
+
 func TestNewsClientSortsArticlesNewestFirst(t *testing.T) {
 	t.Parallel()
 

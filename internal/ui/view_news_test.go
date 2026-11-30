@@ -42,6 +42,179 @@ func TestSameArticles(t *testing.T) {
 	}
 }
 
+func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{})
+
+	snapshot := articleSnapshot{
+		Articles: []news.Article{{Title: "Stale article"}},
+		Total:    1,
+		Updated:  time.Now(),
+	}
+	if err := saveArticleSnapshot(app.Preferences(), snapshot); err != nil {
+		t.Fatalf("save article snapshot: %v", err)
+	}
+
+	view := &newsView{
+		app:     app,
+		list:    container.NewVBox(),
+		count:   canvas.NewText("1 artigo", color.Black),
+		updated: canvas.NewText("atualizado agora", color.Black),
+	}
+	view.refresh()
+
+	if got := loadArticleSnapshot(app.Preferences()); len(got.Articles) != 0 || got.Total != 0 {
+		t.Fatalf("cached snapshot = %+v, want empty snapshot", got)
+	}
+	if len(view.rendered) != 0 {
+		t.Errorf("rendered articles = %v, want none", view.rendered)
+	}
+	if view.message != "Adicione uma fonte RSS para começar." {
+		t.Errorf("empty state = %q, want prompt to add a source", view.message)
+	}
+}
+
+func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{})
+
+	snapshot := articleSnapshot{Articles: []news.Article{{Title: "Stale article"}}, Total: 1}
+	if err := saveArticleSnapshot(app.Preferences(), snapshot); err != nil {
+		t.Fatalf("save article snapshot: %v", err)
+	}
+
+	refreshButton := newToolbarButton(icRefresh, false, nil)
+	refreshButton.setLoading(true)
+	view := &newsView{
+		app:           app,
+		list:          container.NewVBox(),
+		count:         canvas.NewText("1 artigo", color.Black),
+		updated:       canvas.NewText("atualizado agora", color.Black),
+		refreshButton: refreshButton,
+		loading:       true,
+	}
+	view.refresh()
+
+	if got := loadArticleSnapshot(app.Preferences()); len(got.Articles) != 0 || got.Total != 0 {
+		t.Fatalf("cached snapshot = %+v, want empty snapshot", got)
+	}
+	if view.loading || refreshButton.loading {
+		t.Error("refresh should stop loading when there are no sources")
+	}
+}
+
+func TestNewsViewIgnoresFetchAfterSourcesRemoved(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{})
+
+	if err := saveArticleSnapshot(app.Preferences(), articleSnapshot{Articles: []news.Article{{Title: "Stale article"}}, Total: 1}); err != nil {
+		t.Fatalf("save article snapshot: %v", err)
+	}
+	refreshButton := newToolbarButton(icRefresh, false, nil)
+	refreshButton.setLoading(true)
+	view := &newsView{
+		app:           app,
+		list:          container.NewVBox(),
+		count:         canvas.NewText("1 artigo", color.Black),
+		updated:       canvas.NewText("atualizando...", color.Black),
+		refreshButton: refreshButton,
+		loading:       true,
+		refreshID:     1,
+	}
+	view.refresh()
+
+	lateSnapshot := articleSnapshot{
+		Articles: []news.Article{{Title: "Late article"}},
+		Total:    1,
+		Updated:  time.Now(),
+	}
+	view.completeRefresh(1, []string{"https://example.com/feed.xml"}, lateSnapshot, nil)
+
+	if got := loadArticleSnapshot(app.Preferences()); len(got.Articles) != 0 || got.Total != 0 {
+		t.Fatalf("cached snapshot = %+v, want empty snapshot", got)
+	}
+	if len(view.rendered) != 0 || view.message != "Adicione uma fonte RSS para começar." {
+		t.Errorf("view state after stale response = articles %v, message %q", view.rendered, view.message)
+	}
+}
+
+func TestNewsViewAppliesBackgroundUpdateWithAnimatedArticleRows(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	sources := []string{"https://one.example/feed.xml"}
+	app.Preferences().SetStringList(sourcesKey, sources)
+
+	view := &newsView{
+		app:     app,
+		list:    container.NewVBox(),
+		count:   canvas.NewText("0 artigos", color.Black),
+		updated: canvas.NewText("", color.Black),
+	}
+	article := news.Article{Link: "https://example.com/new", Title: "New article"}
+	view.applyBackgroundUpdate(sources, news.Response{
+		Articles:  []news.Article{article},
+		Total:     1,
+		FetchedAt: time.Now(),
+	})
+
+	if !sameArticles(view.rendered, []news.Article{article}) {
+		t.Fatalf("rendered articles = %v, want the background update", view.rendered)
+	}
+	if got := loadArticleSnapshot(app.Preferences()); !sameArticles(got.Articles, []news.Article{article}) || got.Total != 1 {
+		t.Fatalf("cached snapshot = %+v, want the background update", got)
+	}
+	row, ok := view.list.Objects[0].(*fyne.Container)
+	if !ok || len(row.Objects) != 2 {
+		t.Fatalf("new article row = %#v, want a row with an animated overlay", view.list.Objects[0])
+	}
+	_, ok = row.Objects[1].(*canvas.Rectangle)
+	if !ok {
+		t.Fatalf("new article overlay = %#v, want a rectangle", row.Objects[1])
+	}
+	if got := articleEntryOverlayColor(color.NRGBA{A: 0xff}, 0).A; got != 0xff {
+		t.Errorf("initial article overlay alpha = %d, want fully opaque", got)
+	}
+	if got := articleEntryOverlayColor(color.NRGBA{A: 0xff}, 1).A; got != 0 {
+		t.Errorf("finished article overlay alpha = %d, want transparent", got)
+	}
+}
+
+func TestNewsViewIgnoresBackgroundUpdateForChangedSources(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{"https://current.example/feed.xml"})
+
+	article := news.Article{Link: "https://example.com/current", Title: "Current article"}
+	if err := saveArticleSnapshot(
+		app.Preferences(),
+		articleSnapshot{Articles: []news.Article{article}, Total: 1},
+	); err != nil {
+		t.Fatalf("save article snapshot: %v", err)
+	}
+	view := &newsView{
+		app:      app,
+		list:     container.NewVBox(),
+		count:    canvas.NewText("1 artigo", color.Black),
+		updated:  canvas.NewText("", color.Black),
+		rendered: []news.Article{article},
+	}
+	view.applyBackgroundUpdate([]string{"https://removed.example/feed.xml"}, news.Response{
+		Articles:  []news.Article{{Link: "https://example.com/stale", Title: "Stale article"}},
+		Total:     1,
+		FetchedAt: time.Now(),
+	})
+
+	if !sameArticles(view.rendered, []news.Article{article}) {
+		t.Errorf("rendered articles = %v, want unchanged after source list changed", view.rendered)
+	}
+	if got := loadArticleSnapshot(app.Preferences()); !sameArticles(got.Articles, []news.Article{article}) {
+		t.Errorf("cached snapshot = %+v, want unchanged after source list changed", got)
+	}
+}
+
 func TestListTopShadowTracksScrollPosition(t *testing.T) {
 	shadow := newListTopShadow()
 	if got, want := color.NRGBAModel.Convert(shadow.StartColor).(color.NRGBA), (color.NRGBA{}); got != want {
