@@ -257,23 +257,6 @@ func TestNewsViewIgnoresBackgroundUpdateForChangedSources(t *testing.T) {
 	}
 }
 
-func TestListTopShadowTracksScrollPosition(t *testing.T) {
-	shadow := newListTopShadow()
-	if got, want := color.NRGBAModel.Convert(shadow.StartColor).(color.NRGBA), (color.NRGBA{}); got != want {
-		t.Fatalf("initial top shadow color = %v, want transparent", got)
-	}
-
-	updateListTopShadow(shadow, fyne.NewPos(0, 1))
-	if got, want := color.NRGBAModel.Convert(shadow.StartColor).(color.NRGBA), (color.NRGBA{A: 0x24}); got != want {
-		t.Fatalf("scrolled top shadow color = %v, want %v", got, want)
-	}
-
-	updateListTopShadow(shadow, fyne.Position{})
-	if got, want := color.NRGBAModel.Convert(shadow.StartColor).(color.NRGBA), (color.NRGBA{}); got != want {
-		t.Fatalf("top shadow color at scroll origin = %v, want transparent", got)
-	}
-}
-
 func TestShowMessageInvalidatesRenderedArticles(t *testing.T) {
 	t.Parallel()
 	app := fyneTest.NewApp()
@@ -308,7 +291,6 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 		updated:    canvas.NewText("atualizado agora", color.Black),
 		infoButton: widget.NewButtonWithIcon("", icInfo, nil),
 		separators: []*canvas.Rectangle{canvas.NewRectangle(color.Black)},
-		topShadow:  newListTopShadow(),
 	}
 	view.showArticlesForVariant([]news.Article{article}, theme.VariantLight)
 	oldRow := view.list.Objects[0]

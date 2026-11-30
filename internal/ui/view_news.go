@@ -34,7 +34,6 @@ type newsView struct {
 	settingsButton *toolbarButton
 	settingsView   *sourcesView
 	separators     []*canvas.Rectangle
-	topShadow      *canvas.LinearGradient
 	refreshButton  *toolbarButton
 	rendered       []news.Article
 	message        string
@@ -43,7 +42,6 @@ type newsView struct {
 	refreshID      uint64
 	entryAnimation *fyne.Animation
 	loading        bool
-	scrolled       bool
 }
 
 const (
@@ -113,22 +111,13 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 		return line
 	}
 	scroll := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 6, 6), view.list))
-	view.topShadow = newListTopShadow()
-	scroll.OnScrolled = func(offset fyne.Position) {
-		view.scrolled = offset.Y > 0
-		updateListTopShadow(view.topShadow, offset)
-	}
-	scrolledList := container.NewStack(
-		scroll,
-		container.NewBorder(view.topShadow, nil, nil, nil, nil),
-	)
 
 	view.content = container.NewBorder(
-		container.NewVBox(header, separator()),
+		header,
 		container.NewVBox(separator(), footer),
 		nil,
 		nil,
-		scrolledList,
+		scroll,
 	)
 	view.settingsView = newSourcesView(a, client, view.refresh)
 	settingsContent = view.settingsView.content(func() { navigator.navigate(view.content, false) }, a.Quit)
@@ -161,7 +150,6 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 		line.FillColor = systemColorForVariant(theme.ColorNameInputBorder, variant)
 		line.Refresh()
 	}
-	updateListTopShadowForVariant(v.topShadow, v.scrolled, variant)
 
 	if len(v.rendered) > 0 {
 		articles := slices.Clone(v.rendered)
@@ -276,27 +264,6 @@ func (v *newsView) applyBackgroundUpdate(sources []string, response news.Respons
 		slog.Error("salvar cache de notícias", "error", cacheErr)
 	}
 	v.render(snapshot, nil)
-}
-
-func newListTopShadow() *canvas.LinearGradient {
-	shadow := canvas.NewVerticalGradient(color.Transparent, color.Transparent)
-	shadow.SetMinSize(fyne.NewSize(0, 8))
-	return shadow
-}
-
-func updateListTopShadow(shadow *canvas.LinearGradient, offset fyne.Position) {
-	updateListTopShadowForVariant(shadow, offset.Y > 0, currentThemeVariant())
-}
-
-func updateListTopShadowForVariant(shadow *canvas.LinearGradient, scrolled bool, variant fyne.ThemeVariant) {
-	if !scrolled {
-		shadow.StartColor = color.Transparent
-	} else if variant == theme.VariantDark {
-		shadow.StartColor = color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x24}
-	} else {
-		shadow.StartColor = color.NRGBA{A: 0x24}
-	}
-	shadow.Refresh()
 }
 
 func (v *newsView) render(snapshot articleSnapshot, err error) {
