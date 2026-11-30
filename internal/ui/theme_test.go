@@ -143,8 +143,7 @@ func TestToolbarIconsRenderVisiblePixels(t *testing.T) {
 	for name, resource := range map[string]fyne.Resource{
 		"refresh":         icRefresh,
 		"refresh-rotated": refreshIconFrames()[3],
-		"sources":         icLink,
-		"power":           icPower,
+		"settings":        icSettings,
 	} {
 		t.Run(name, func(t *testing.T) {
 			icon := canvas.NewImageFromResource(resource)

@@ -198,7 +198,7 @@ func cloneResponse(response Response) Response {
 	return response
 }
 
-func (c *Client) fetchArticles(ctx context.Context, endpoint string) (Response, error) {
+func (c *Client) fetchArticles(ctx context.Context, endpoint string, sources []string) (Response, error) {
 	for {
 		cached, hasCached := c.cache.get(endpoint)
 		now := time.Now()
@@ -206,7 +206,7 @@ func (c *Client) fetchArticles(ctx context.Context, endpoint string) (Response, 
 			return cloneResponse(cached.response), nil
 		}
 		if hasCached && cached.canServeStale(now) {
-			c.revalidateInBackground(endpoint, cached)
+			c.revalidateInBackground(endpoint, cached, sources)
 			return cloneResponse(cached.response), nil
 		}
 
@@ -233,7 +233,7 @@ func (c *Client) fetchArticles(ctx context.Context, endpoint string) (Response, 
 	}
 }
 
-func (c *Client) revalidateInBackground(endpoint string, cached cachedAPIResponse) {
+func (c *Client) revalidateInBackground(endpoint string, cached cachedAPIResponse, sources []string) {
 	_, owner := c.cache.beginRevalidation(endpoint)
 	if !owner {
 		return
@@ -244,7 +244,7 @@ func (c *Client) revalidateInBackground(endpoint string, cached cachedAPIRespons
 		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 		defer cancel()
 
-		_, updated, shouldStore, err := c.requestArticles(ctx, endpoint, cached, true)
+		response, updated, shouldStore, err := c.requestArticles(ctx, endpoint, cached, true)
 		if err != nil {
 			return
 		}
@@ -252,6 +252,12 @@ func (c *Client) revalidateInBackground(endpoint string, cached cachedAPIRespons
 			c.cache.store(endpoint, updated)
 		} else {
 			c.cache.delete(endpoint)
+		}
+		c.backgroundUpdateMu.RLock()
+		handler := c.backgroundUpdateHandler
+		c.backgroundUpdateMu.RUnlock()
+		if handler != nil {
+			handler(slices.Clone(sources), cloneResponse(response))
 		}
 	}()
 }

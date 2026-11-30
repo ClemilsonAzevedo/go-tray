@@ -63,17 +63,16 @@ var (
 		"#E8AA90",
 		`<path d="M1 12s4-8 11-8 11 8 11 8-4 8-11 8-11-8-11-8z"/><circle cx="12" cy="12" r="3"/>`,
 	)
-	icRefresh = smallSVGIcon("refresh", "#85858D", `<path d="M23 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/>`)
-	icLink    = smallSVGIcon(
-		"link",
+	icRefresh  = smallSVGIcon("refresh", "#85858D", `<path d="M23 4v6h-6"/><path d="M20.5 15a9 9 0 1 1-2.1-9.4L23 10"/>`)
+	icSettings = smallSVGIcon(
+		"settings",
 		"#85858D",
-		`<path d="M10 13a5 5 0 0 0 7.5.5l3-3a5 5 0 0 0-7-7l-1.7 1.7"/><path d="M14 11a5 5 0 0 0-7.5-.5l-3 3a5 5 0 0 0 7 7l1.7-1.7"/>`,
+		`<line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/>`,
 	)
-	icPower = smallSVGIcon(
-		"power",
-		"#F2797D",
-		`<path d="M18.4 6.6a9 9 0 1 1-12.8 0"/><line x1="12" y1="2" x2="12" y2="12"/>`,
-	)
+	icBack   = smallSVGIcon("back", "#85858D", `<path d="m15 18-6-6 6-6"/>`)
+	icAdd    = smallSVGIcon("add", "#EDB299", `<path d="M12 5v14"/><path d="M5 12h14"/>`)
+	icDone   = smallSVGIcon("done", "#EDB299", `<path d="m5 12 4 4L19 6"/>`)
+	icClose  = smallSVGIcon("close", "#85858D", `<path d="m18 6-12 12"/><path d="m6 6 12 12"/>`)
 	icDelete = smallSVGIcon(
 		"delete",
 		"#FF453A",

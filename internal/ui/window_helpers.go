@@ -12,16 +12,11 @@ const (
 )
 
 var (
-	sourcesWin        fyne.Window
-	aboutWin          fyne.Window
-	sourcesWindowView *sourcesView
-	aboutWindowView   *aboutView
+	aboutWin        fyne.Window
+	aboutWindowView *aboutView
 )
 
 func refreshAuxiliaryWindowsTheme(variant fyne.ThemeVariant) {
-	if sourcesWindowView != nil && sourcesWin != nil {
-		sourcesWindowView.refreshTheme(variant)
-	}
 	if aboutWindowView != nil && aboutWin != nil {
 		aboutWindowView.refreshTheme(variant)
 	}

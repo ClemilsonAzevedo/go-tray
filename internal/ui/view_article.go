@@ -18,8 +18,8 @@ import (
 
 const (
 	articleListHorizontalPadding = 6
-	articleCardHorizontalPadding = 12
-	articleCardVerticalPadding   = 5
+	articleCardHorizontalPadding = 10
+	articleCardVerticalPadding   = 3
 	articleCardHeight            = 120
 	articleSourceTextSize        = 11.5
 	articleTitleTextSize         = 13

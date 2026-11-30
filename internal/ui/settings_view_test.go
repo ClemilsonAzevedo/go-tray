@@ -1,0 +1,144 @@
+package ui
+
+import (
+	"image/color"
+	"testing"
+
+	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
+	fyneTest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/widget"
+)
+
+func TestSettingsSourceRowsOnlyOfferRemoveAction(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	sources := []string{"https://example.com/one.xml"}
+	app.Preferences().SetStringList(sourcesKey, sources)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	buttons, tappables := sourceRowActions(view.rows.Objects[0])
+	if got, want := tappables, 1; got != want {
+		t.Fatalf("source row actions = %d, want only the remove action", got)
+	}
+	if got, want := len(buttons), 1; got != want {
+		t.Fatalf("source row toolbar buttons = %d, want %d", got, want)
+	}
+	if got, want := buttons[0].icon.Resource.Name(), icDelete.Name(); got != want {
+		t.Errorf("source row action icon = %q, want remove icon %q", got, want)
+	}
+}
+
+func sourceRowActions(object fyne.CanvasObject) ([]*toolbarButton, int) {
+	var buttons []*toolbarButton
+	tappables := 0
+	var walk func(fyne.CanvasObject)
+	walk = func(object fyne.CanvasObject) {
+		if _, ok := object.(interface{ Tapped(*fyne.PointEvent) }); ok {
+			tappables++
+		}
+		if button, ok := object.(*toolbarButton); ok {
+			buttons = append(buttons, button)
+		}
+		if container, ok := object.(*fyne.Container); ok {
+			for _, child := range container.Objects {
+				walk(child)
+			}
+		}
+	}
+	walk(object)
+	return buttons, tappables
+}
+
+func TestSettingsSourceListUsesOuterBorderAndBottomDividers(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{
+		"https://example.com/one.xml",
+		"https://example.com/two.xml",
+	})
+
+	view := newSourcesView(app, nil, nil)
+	content := view.content(func() {}, func() {})
+	borders := []*canvas.Rectangle{view.panelBorder, view.exitBackground}
+
+	wantColor := color.NRGBAModel.Convert(lineColor()).(color.NRGBA)
+	for i, border := range borders {
+		if border.CornerRadius <= 0 {
+			t.Errorf("rounded border %d corner radius = %v, want > 0", i, border.CornerRadius)
+		}
+		if got := color.NRGBAModel.Convert(border.StrokeColor).(color.NRGBA); got != wantColor {
+			t.Errorf("rounded border %d color = %v, want %v", i, got, wantColor)
+		}
+	}
+	if containsSeparator(content) {
+		t.Error("settings content contains a separator above the add-feed area")
+	}
+
+	if got, want := len(view.rows.Objects), 3; got != want {
+		t.Fatalf("source list items = %d, want %d including the add-feed item", got, want)
+	}
+	addFeedItem := view.rows.Objects[len(view.rows.Objects)-1]
+	if !containsCanvasObject(addFeedItem, view.addButton) {
+		t.Fatal("last source-list item does not contain the add-feed button")
+	}
+
+	for i, row := range view.rows.Objects[:len(view.rows.Objects)-1] {
+		divider := sourceRowDivider(t, row)
+		if got := color.NRGBAModel.Convert(divider.FillColor).(color.NRGBA); got != wantColor {
+			t.Errorf("source divider %d color = %v, want %v", i, got, wantColor)
+		}
+		if got := divider.MinSize().Height; got != 1 {
+			t.Errorf("source divider %d height = %v, want 1", i, got)
+		}
+	}
+}
+
+func containsCanvasObject(object, target fyne.CanvasObject) bool {
+	if object == target {
+		return true
+	}
+	container, ok := object.(*fyne.Container)
+	if !ok {
+		return false
+	}
+	for _, child := range container.Objects {
+		if containsCanvasObject(child, target) {
+			return true
+		}
+	}
+	return false
+}
+
+func sourceRowDivider(t *testing.T, object fyne.CanvasObject) *canvas.Rectangle {
+	t.Helper()
+	row, ok := object.(*fyne.Container)
+	if !ok || len(row.Objects) != 2 {
+		t.Fatal("source row must contain its content and bottom divider")
+	}
+	if _, ok := row.Objects[0].(*canvas.Rectangle); ok {
+		t.Fatal("source row must not have its own surrounding border")
+	}
+	divider, ok := row.Objects[1].(*canvas.Rectangle)
+	if !ok {
+		t.Fatal("source row bottom divider is not a rectangle")
+	}
+	return divider
+}
+
+func containsSeparator(object fyne.CanvasObject) bool {
+	if _, ok := object.(*widget.Separator); ok {
+		return true
+	}
+	container, ok := object.(*fyne.Container)
+	if !ok {
+		return false
+	}
+	for _, child := range container.Objects {
+		if containsSeparator(child) {
+			return true
+		}
+	}
+	return false
+}

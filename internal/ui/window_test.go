@@ -9,14 +9,24 @@ import (
 	"fyne.io/fyne/v2/theme"
 )
 
-func TestAuxiliaryWindowsUseAppTitle(t *testing.T) {
+func TestSettingsStayInlineAndAboutWindowUsesAppTitle(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
 	app.Settings().SetTheme(NewTheme())
 
-	showSourcesWindow(app, nil, nil)
-	if got := sourcesWin.Title(); got != appName {
-		t.Errorf("sources window title = %q, want %q", got, appName)
+	settingsView := newSourcesView(app, nil, nil)
+	if content := settingsView.content(func() {}, app.Quit); content == nil {
+		t.Fatal("settings page content is nil")
+	}
+	settingsView.refreshTheme(theme.VariantDark)
+	wantSettingsColor := color.NRGBAModel.Convert(
+		NewTheme().Color(
+			theme.ColorNameDisabled,
+			theme.VariantDark,
+		),
+	).(color.NRGBA)
+	if got := color.NRGBAModel.Convert(settingsView.heading.Color).(color.NRGBA); got != wantSettingsColor {
+		t.Errorf("settings heading color = %v, want %v", got, wantSettingsColor)
 	}
 
 	showAboutWindow(app)
@@ -25,9 +35,6 @@ func TestAuxiliaryWindowsUseAppTitle(t *testing.T) {
 	}
 	refreshAuxiliaryWindowsTheme(theme.VariantDark)
 	wantColor := color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameForeground, theme.VariantDark)).(color.NRGBA)
-	if got := color.NRGBAModel.Convert(sourcesWindowView.heading.Color).(color.NRGBA); got != wantColor {
-		t.Errorf("sources heading color = %v, want %v", got, wantColor)
-	}
 	if got := color.NRGBAModel.Convert(aboutWindowView.name.Color).(color.NRGBA); got != wantColor {
 		t.Errorf("about title color = %v, want %v", got, wantColor)
 	}
@@ -35,7 +42,6 @@ func TestAuxiliaryWindowsUseAppTitle(t *testing.T) {
 		t.Errorf("about window icon = %q, want %q", got, want)
 	}
 
-	sourcesWin.Close()
 	aboutWin.Close()
 }
 
