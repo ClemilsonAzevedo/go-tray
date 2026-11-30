@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	fyneTest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 )
 
 func TestTappableHoverAndClick(t *testing.T) {
@@ -65,7 +66,7 @@ func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
 
-	button := newToolbarButton(icRefresh, false, nil)
+	button := newToolbarButton(iconForAction(iconRefresh, theme.VariantLight), false, nil)
 	button.setIconFrames(refreshIconFrames())
 	button.content.Resize(fyne.NewSize(28, 28))
 	stack := button.content.(*fyne.Container).Objects[0].(*fyne.Container)
@@ -88,11 +89,16 @@ func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {
 		t.Errorf("animated icon = %q, want frame %q", got, want)
 	}
 
+	updatedIcon := iconForAction(iconRefresh, theme.VariantDark)
+	button.setIcon(updatedIcon)
+	if got, want := button.icon.Resource.Name(), button.iconFrames[6].Name(); got != want {
+		t.Errorf("icon changed during animation = %q, want current frame %q", got, want)
+	}
 	button.setLoading(false)
 	if !button.enabled || button.loading || button.iconAnimation != nil {
 		t.Fatal("finishing loading should enable the button and stop its animation")
 	}
-	if got, want := button.icon.Resource.Name(), icRefresh.Name(); got != want {
+	if got, want := button.icon.Resource.Name(), updatedIcon.Name(); got != want {
 		t.Errorf("restored icon = %q, want %q", got, want)
 	}
 }

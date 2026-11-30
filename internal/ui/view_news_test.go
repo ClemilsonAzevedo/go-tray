@@ -78,6 +78,35 @@ func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
 	}
 }
 
+func TestNewsStateMessageUsesSemanticTypography(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	const message = "Não foi possível carregar as notícias."
+	view := &newsView{list: container.NewVBox()}
+	view.showMessageForColor(message, theme.ColorNameError)
+
+	messageContainer, ok := view.list.Objects[0].(*fyne.Container)
+	if !ok || len(messageContainer.Objects) == 0 {
+		t.Fatalf("state message = %#v, want padded rich text", view.list.Objects[0])
+	}
+	body, ok := messageContainer.Objects[0].(*widget.RichText)
+	if !ok || len(body.Segments) == 0 {
+		t.Fatalf("state message body = %#v, want rich text", messageContainer.Objects[0])
+	}
+	segment, ok := body.Segments[0].(*widget.TextSegment)
+	if !ok {
+		t.Fatalf("state message segment = %#v, want text", body.Segments[0])
+	}
+	if segment.Text != message {
+		t.Errorf("state message text = %q, want %q", segment.Text, message)
+	}
+	if segment.Style.SizeName != typographyState.sizeName || segment.Style.TextStyle != typographyState.style {
+		t.Errorf("state message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyState.sizeName, typographyState.style)
+	}
+}
+
 func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
@@ -304,6 +333,9 @@ func TestNewsViewErrorsUseSemanticErrorColor(t *testing.T) {
 			if !ok || segment.Style.ColorName != theme.ColorNameError {
 				t.Errorf("error message color role = %#v, want %q", body.Segments[0], theme.ColorNameError)
 			}
+			if ok && (segment.Style.SizeName != typographyState.sizeName || segment.Style.TextStyle != typographyState.style) {
+				t.Errorf("error message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyState.sizeName, typographyState.style)
+			}
 		}
 	}
 }
@@ -315,16 +347,18 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 
 	article := news.Article{Source: "Example", Title: "Story", Summary: "Description"}
 	view := &newsView{
-		app:        app,
-		content:    container.NewVBox(),
-		list:       container.NewVBox(),
-		title:      canvas.NewText("look news", color.Black),
-		brandIcon:  widget.NewIcon(icEye),
-		count:      canvas.NewText("1 artigo", color.Black),
-		footerDot:  canvas.NewText("·", color.Black),
-		updated:    canvas.NewText("atualizado agora", color.Black),
-		infoButton: widget.NewButtonWithIcon("", icInfo, nil),
-		separators: []*canvas.Rectangle{canvas.NewRectangle(color.Black)},
+		app:            app,
+		content:        container.NewVBox(),
+		list:           container.NewVBox(),
+		title:          canvas.NewText("look news", color.Black),
+		brandIcon:      widget.NewIcon(icEye),
+		count:          canvas.NewText("1 artigo", color.Black),
+		footerDot:      canvas.NewText("·", color.Black),
+		updated:        canvas.NewText("atualizado agora", color.Black),
+		infoButton:     widget.NewButtonWithIcon("", icInfo, nil),
+		refreshButton:  newToolbarButton(iconForAction(iconRefresh, theme.VariantLight), false, nil),
+		settingsButton: newToolbarButton(iconForAction(iconSettings, theme.VariantLight), false, nil),
+		separators:     []*canvas.Rectangle{canvas.NewRectangle(color.Black)},
 	}
 	view.showArticlesForVariant([]news.Article{article}, theme.VariantLight)
 	oldRow := view.list.Objects[0]
@@ -340,6 +374,8 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	if got, want := view.infoButton.Icon.Name(), icInfo.Name(); got != want {
 		t.Errorf("about icon = %q, want %q", got, want)
 	}
+	assertActionIconResource(t, view.refreshButton.icon.Resource, iconRefresh, theme.VariantDark)
+	assertActionIconResource(t, view.settingsButton.icon.Resource, iconSettings, theme.VariantDark)
 
 	source := findCanvasText(view.list.Objects[0], "EXAMPLE")
 	if source == nil {

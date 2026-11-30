@@ -20,12 +20,12 @@ const (
 	articleListHorizontalPadding = 6
 	articleRowHorizontalPadding  = 10
 	articleRowVerticalPadding    = 8
-	articleSourceTextSize        = 10.5
-	articleTitleTextSize         = 13
-	articleSummaryTextSize       = 11
 	articleFieldLineCount        = 2
 	articleRowWidth              = popoverWidth - 2*articleListHorizontalPadding
 	articleTextWidth             = articleRowWidth - 2*articleRowHorizontalPadding
+	articleExternalIconSize      = 18
+	articleExternalIconSpacing   = 4
+	articleTitleTextWidth        = articleTextWidth - articleExternalIconSize - articleExternalIconSpacing
 	articleHeaderSpacing         = 6
 	articleMetadataDotSize       = 2.5
 )
@@ -36,16 +36,20 @@ func articleRow(article news.Article, open func(string)) fyne.CanvasObject {
 
 func articleRowForVariant(article news.Article, open func(string), variant fyne.ThemeVariant) fyne.CanvasObject {
 	source := strings.ToUpper(plainText(article.Source))
-	updated := metadataTextForVariant(ago(articleTime(article)), 10, false, articleMetadataSecondaryColorName, variant)
+	updated := metadataTextForVariant(ago(articleTime(article)), typographyMetadata, articleMetadataSecondaryColorName, variant)
 	sourceWidth := articleTextWidth - updated.MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize
-	sourceText := clampedText(source, sourceWidth, articleSourceTextSize, systemColorForVariant(articleMetadataSecondaryColorName, variant), fyne.TextStyle{})
+	sourceText := clampedText(source, sourceWidth, typographyMetadata.size, systemColorForVariant(articleMetadataSecondaryColorName, variant), typographyMetadata.style)
 	dot := canvas.NewCircle(systemColorForVariant(articleAccentColorName, variant))
 	dotIcon := container.NewCenter(container.NewGridWrap(fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize), dot))
 	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), sourceText, dotIcon, updated)
-	title := clampedText(plainText(article.Title), articleTextWidth, articleTitleTextSize, systemColorForVariant(theme.ColorNameForeground, variant), fyne.TextStyle{Bold: true})
-	bodyObjects := []fyne.CanvasObject{header, title}
+	title := clampedText(plainText(article.Title), articleTitleTextWidth, typographyArticleTitle.size, systemColorForVariant(theme.ColorNameForeground, variant), typographyArticleTitle.style)
+	externalLinkIcon := canvas.NewImageFromResource(iconForAction(iconExternalLink, variant))
+	externalLinkIcon.FillMode = canvas.ImageFillContain
+	externalLinkIndicator := container.NewGridWrap(fyne.NewSize(articleExternalIconSize, articleExternalIconSize), externalLinkIcon)
+	titleRow := container.New(layout.NewCustomPaddedHBoxLayout(articleExternalIconSpacing), title, externalLinkIndicator)
+	bodyObjects := []fyne.CanvasObject{header, titleRow}
 	if summary := plainText(article.Summary); summary != "" {
-		bodyObjects = append(bodyObjects, clampedText(summary, articleTextWidth, articleSummaryTextSize, systemColorForVariant(articleSummaryColorName, variant), fyne.TextStyle{}))
+		bodyObjects = append(bodyObjects, clampedText(summary, articleTextWidth, typographyArticleSummary.size, systemColorForVariant(articleSummaryColorName, variant), typographyArticleSummary.style))
 	}
 	body := container.New(layout.NewCustomPaddedVBoxLayout(4), bodyObjects...)
 

@@ -30,6 +30,7 @@ type sourcesView struct {
 	addButton      *widget.Button
 	submitButton   *widget.Button
 	cancelButton   *widget.Button
+	backButton     *widget.Button
 	addForm        *fyne.Container
 	busy           bool
 }
@@ -41,15 +42,16 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 		onChange: onChange,
 		rows:     container.NewVBox(),
 		entry:    widget.NewEntry(),
-		status:   widget.NewLabel(""),
+		status:   labelWithTypography("", fyne.TextAlignLeading, typographyState),
 	}
+	variant := app.Settings().ThemeVariant()
 	view.entry.SetPlaceHolder("https://site.com/feed.xml")
 	view.status.Hide()
-	view.addButton = widget.NewButtonWithIcon("Adicionar feed", icAdd, view.showAddForm)
+	view.addButton = widget.NewButtonWithIcon("Adicionar feed", iconForAction(iconAddFeed, variant), view.showAddForm)
 	view.addButton.Alignment = widget.ButtonAlignLeading
 	view.addButton.Importance = widget.LowImportance
-	view.submitButton = widget.NewButtonWithIcon("", icDone, view.addSource)
-	view.cancelButton = widget.NewButtonWithIcon("", icClose, view.hideAddForm)
+	view.submitButton = widget.NewButtonWithIcon("", iconForAction(iconAddFeed, variant), view.addSource)
+	view.cancelButton = widget.NewButtonWithIcon("", iconForAction(iconClose, variant), view.hideAddForm)
 	view.submitButton.Importance = widget.LowImportance
 	view.cancelButton.Importance = widget.LowImportance
 	view.submitButton.Disable()
@@ -66,17 +68,15 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	variant := v.app.Settings().ThemeVariant()
 	v.title = canvas.NewText("Configurações", systemColorForVariant(theme.ColorNameForeground, variant))
-	v.title.TextSize = 17
-	v.title.TextStyle = fyne.TextStyle{Bold: true}
+	applyTypography(v.title, typographyScreenTitle)
 	v.heading = canvas.NewText("FONTES", systemColorForVariant(theme.ColorNameDisabled, variant))
-	v.heading.TextSize = 12
-	v.heading.TextStyle = fyne.TextStyle{Bold: true}
+	applyTypography(v.heading, typographyMetadata)
 
-	backButton := widget.NewButtonWithIcon("", icBack, onBack)
-	backButton.Importance = widget.LowImportance
+	v.backButton = widget.NewButtonWithIcon("", iconForAction(iconBack, variant), onBack)
+	v.backButton.Importance = widget.LowImportance
 	header := container.New(
 		layout.NewCustomPaddedLayout(8, 8, 12, 12),
-		container.New(layout.NewCustomPaddedHBoxLayout(10), backButton, v.title),
+		container.New(layout.NewCustomPaddedHBoxLayout(10), v.backButton, v.title),
 	)
 
 	panelBorder := canvas.NewRectangle(color.Transparent)
@@ -95,7 +95,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	exitBackground.SetMinSize(fyne.NewSize(48, 42))
 	v.exitBackground = exitBackground
 	exitLabel := canvas.NewText("Sair do Look News", systemColorForVariant(theme.ColorNameError, variant))
-	exitLabel.TextStyle = fyne.TextStyle{Bold: true}
+	applyTypography(exitLabel, typographyState)
 	v.exitLabel = exitLabel
 	exitButton := newTappable(container.NewStack(exitBackground, container.NewCenter(exitLabel)), exitBackground, onQuit)
 	footer := container.New(layout.NewCustomPaddedLayout(8, 14, 14, 14), exitButton)
@@ -127,26 +127,41 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.exitLabel.Color = systemColorForVariant(theme.ColorNameError, variant)
 		v.exitLabel.Refresh()
 	}
+	if v.backButton != nil {
+		v.backButton.SetIcon(iconForAction(iconBack, variant))
+	}
+	if v.addButton != nil {
+		v.addButton.SetIcon(iconForAction(iconAddFeed, variant))
+	}
+	if v.submitButton != nil {
+		v.submitButton.SetIcon(iconForAction(iconAddFeed, variant))
+	}
+	if v.cancelButton != nil {
+		v.cancelButton.SetIcon(iconForAction(iconClose, variant))
+	}
 	v.entry.Refresh()
 	v.status.Refresh()
 	v.addButton.Refresh()
 	v.submitButton.Refresh()
 	v.cancelButton.Refresh()
-	v.rebuildSources()
+	v.rebuildSourcesForVariant(variant)
 }
 
 func (v *sourcesView) rebuildSources() {
+	v.rebuildSourcesForVariant(v.app.Settings().ThemeVariant())
+}
+
+func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	v.rows.Objects = nil
-	variant := v.app.Settings().ThemeVariant()
 	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
 	sources := loadSources(v.app)
 	if len(sources) == 0 {
-		v.rows.Add(container.NewPadded(widget.NewLabel("Nenhuma fonte cadastrada.")))
+		v.rows.Add(container.NewPadded(labelWithTypography("Nenhuma fonte cadastrada.", fyne.TextAlignLeading, typographyState)))
 	}
 	for _, source := range sources {
-		label := widget.NewLabel(source)
+		label := labelWithTypography(source, fyne.TextAlignLeading, typographyMetadata)
 		label.Truncation = fyne.TextTruncateEllipsis
-		removeButton := newToolbarButton(icDelete, true, func() { v.removeSource(source) })
+		removeButton := newToolbarButton(iconForAction(iconDelete, variant), true, func() { v.removeSource(source) })
 		actions := container.NewHBox(removeButton)
 		rowContent := container.New(
 			layout.NewCustomPaddedLayout(8, 8, 10, 10),

@@ -96,6 +96,15 @@ func (b *toolbarButton) setIconFrames(frames []fyne.Resource) {
 	b.iconFrames = frames
 }
 
+func (b *toolbarButton) setIcon(resource fyne.Resource) {
+	b.iconResource = resource
+	if b.loading {
+		return
+	}
+	b.icon.Resource = resource
+	b.icon.Refresh()
+}
+
 func (b *toolbarButton) setLoading(loading bool) {
 	if b.loading == loading {
 		return

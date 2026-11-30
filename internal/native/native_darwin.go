@@ -7,6 +7,7 @@ package native
 #cgo LDFLAGS: -framework Cocoa
 #import <Cocoa/Cocoa.h>
 #include <stdint.h>
+#include <stdlib.h>
 
 enum {
   LOOK_NEWS_BACKGROUND,
@@ -59,6 +60,77 @@ static int lookNewsResolveSemanticColor(int dark, int role, uint8_t *red, uint8_
     return 1;
   }
 }
+
+static NSData *lookNewsCreateSymbolPNG(const char *rawName) {
+  @autoreleasepool {
+    if (@available(macOS 11.0, *)) {
+      NSString *name = [NSString stringWithUTF8String:rawName];
+      NSImage *symbol = [NSImage imageWithSystemSymbolName:name accessibilityDescription:nil];
+      if (!symbol) return nil;
+
+      NSImageSymbolConfiguration *configuration = [NSImageSymbolConfiguration configurationWithPointSize:18.0
+                                                                                                     weight:NSFontWeightRegular
+                                                                                                      scale:NSImageSymbolScaleMedium];
+      symbol = [symbol imageWithSymbolConfiguration:configuration];
+      if (!symbol || symbol.size.width <= 0.0 || symbol.size.height <= 0.0) return nil;
+
+      const size_t pixelSize = 36;
+      CGColorSpaceRef colorSpace = CGColorSpaceCreateWithName(kCGColorSpaceSRGB);
+      if (!colorSpace) return nil;
+      CGContextRef bitmapContext = CGBitmapContextCreate(NULL,
+                                                         pixelSize,
+                                                         pixelSize,
+                                                         8,
+                                                         pixelSize * 4,
+                                                         colorSpace,
+                                                         kCGImageAlphaPremultipliedLast | kCGBitmapByteOrder32Big);
+      CGColorSpaceRelease(colorSpace);
+      if (!bitmapContext) return nil;
+
+      CGContextClearRect(bitmapContext, CGRectMake(0.0, 0.0, pixelSize, pixelSize));
+      CGContextScaleCTM(bitmapContext, 2.0, 2.0);
+      NSGraphicsContext *context = [NSGraphicsContext graphicsContextWithCGContext:bitmapContext flipped:NO];
+      if (!context) {
+        CGContextRelease(bitmapContext);
+        return nil;
+      }
+      [NSGraphicsContext saveGraphicsState];
+      [NSGraphicsContext setCurrentContext:context];
+      NSRect symbolCanvas = NSMakeRect(0.0, 0.0, 18.0, 18.0);
+      [[NSColor clearColor] setFill];
+      NSRectFillUsingOperation(symbolCanvas, NSCompositingOperationCopy);
+
+      CGFloat fit = MIN(18.0 / symbol.size.width, 18.0 / symbol.size.height);
+      NSSize fittedSize = NSMakeSize(symbol.size.width * fit, symbol.size.height * fit);
+      NSRect imageRect = NSMakeRect((18.0 - fittedSize.width) / 2.0,
+                                    (18.0 - fittedSize.height) / 2.0,
+                                    fittedSize.width,
+                                    fittedSize.height);
+      [symbol drawInRect:imageRect
+                fromRect:NSZeroRect
+               operation:NSCompositingOperationSourceOver
+                fraction:1.0
+          respectFlipped:NO
+                   hints:nil];
+      [NSGraphicsContext restoreGraphicsState];
+
+      CGContextFlush(bitmapContext);
+      CGImageRef renderedImage = CGBitmapContextCreateImage(bitmapContext);
+      CGContextRelease(bitmapContext);
+      if (!renderedImage) return nil;
+      NSBitmapImageRep *bitmap = [[[NSBitmapImageRep alloc] initWithCGImage:renderedImage] autorelease];
+      CGImageRelease(renderedImage);
+      if (!bitmap) return nil;
+      NSData *png = [bitmap representationUsingType:NSBitmapImageFileTypePNG properties:@{}];
+      return [png retain];
+    }
+    return nil;
+  }
+}
+
+static const void *lookNewsSymbolPNGBytes(const void *rawData) { return [(NSData *)rawData bytes]; }
+static NSUInteger lookNewsSymbolPNGLength(const void *rawData) { return [(NSData *)rawData length]; }
+static void lookNewsReleaseSymbolPNG(const void *rawData) { [(NSData *)rawData release]; }
 
 static int popoverVisible(uintptr_t p) {
   return ((NSWindow *)p).isVisible ? 1 : 0;
@@ -230,6 +302,7 @@ import "C"
 import (
 	"image/color"
 	"time"
+	"unsafe"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/driver"
@@ -297,6 +370,27 @@ func ResolveSemanticPalette(dark bool) (SemanticPalette, bool) {
 		palette.SecondaryForeground != nil || palette.TertiaryForeground != nil || palette.Disabled != nil ||
 		palette.Separator != nil || palette.Selection != nil || palette.Success != nil || palette.Warning != nil || palette.Error != nil
 	return palette, available
+}
+
+// RenderSymbolPNG rasterizes a configured SF Symbol when AppKit supports it.
+func RenderSymbolPNG(name string) ([]byte, bool) {
+	if name == "" {
+		return nil, false
+	}
+	encodedName := C.CString(name)
+	defer C.free(unsafe.Pointer(encodedName))
+
+	data := C.lookNewsCreateSymbolPNG(encodedName)
+	if data == nil {
+		return nil, false
+	}
+	defer C.lookNewsReleaseSymbolPNG(unsafe.Pointer(data))
+
+	length := C.lookNewsSymbolPNGLength(unsafe.Pointer(data))
+	if length == 0 || length > 1<<20 {
+		return nil, false
+	}
+	return C.GoBytes(unsafe.Pointer(C.lookNewsSymbolPNGBytes(unsafe.Pointer(data))), C.int(length)), true
 }
 
 // ActivateApp brings the app to the foreground for its secondary windows.

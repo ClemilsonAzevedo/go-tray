@@ -244,6 +244,47 @@ func TestPrimaryActionUsesPeachWithReadableForeground(t *testing.T) {
 	}
 }
 
+func TestThemeUses18PointInlineIcons(t *testing.T) {
+	if got, want := NewTheme().Size(theme.SizeNameInlineIcon), float32(18); got != want {
+		t.Errorf("inline icon size = %v, want %v points", got, want)
+	}
+}
+
+func TestTypographyRolesUseConsistentThemeSizesAndDefaultFonts(t *testing.T) {
+	for _, test := range []struct {
+		name string
+		role typographyRole
+		size float32
+		bold bool
+	}{
+		{"screen title", typographyScreenTitle, 17, true},
+		{"article title", typographyArticleTitle, 13, true},
+		{"article summary", typographyArticleSummary, 11, false},
+		{"metadata", typographyMetadata, 10.5, false},
+		{"state", typographyState, 12, false},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if test.role.size != test.size {
+				t.Errorf("role size = %v, want %v", test.role.size, test.size)
+			}
+			if test.role.style != (fyne.TextStyle{Bold: test.bold}) {
+				t.Errorf("role style = %+v, want bold=%v", test.role.style, test.bold)
+			}
+			if got := (lookTheme{}).Size(test.role.sizeName); got != test.size {
+				t.Errorf("theme size for role = %v, want %v", got, test.size)
+			}
+		})
+	}
+
+	for _, style := range []fyne.TextStyle{{}, {Bold: true}, {Italic: true}} {
+		got := lookTheme{}.Font(style)
+		want := theme.DefaultTheme().Font(style)
+		if got == nil || want == nil || got.Name() != want.Name() || string(got.Content()) != string(want.Content()) {
+			t.Errorf("font for style %+v = %v, want default Fyne font %v", style, got, want)
+		}
+	}
+}
+
 func TestThemeUsesBrandAccentForHoverInBothVariants(t *testing.T) {
 	look := NewTheme()
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {

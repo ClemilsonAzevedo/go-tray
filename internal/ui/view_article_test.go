@@ -57,9 +57,9 @@ func TestArticleTextClampsAtTwoLines(t *testing.T) {
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
 
-	style := fyne.TextStyle{Bold: true}
-	text := strings.Repeat("A headline with enough words to fill the fixed article width ", 12)
-	got := clampTextLines(text, articleTextWidth, 2, articleTitleTextSize, style)
+	style := typographyArticleTitle.style
+	text := strings.Repeat("Notícias de ação: educação, café e inovação ", 12)
+	got := clampTextLines(text, articleTitleTextWidth, 2, typographyArticleTitle.size, style)
 	lines := strings.Split(got, "\n")
 	if len(lines) > 2 {
 		t.Fatalf("clamped title has %d lines, want at most 2: %q", len(lines), got)
@@ -68,8 +68,8 @@ func TestArticleTextClampsAtTwoLines(t *testing.T) {
 		t.Fatalf("long title should end in an ellipsis, got %q", got)
 	}
 	for _, line := range lines {
-		if width := measuredTextWidth(line, articleTitleTextSize, style); width > articleTextWidth {
-			t.Errorf("line width = %v, exceeds %v: %q", width, articleTextWidth, line)
+		if width := measuredTextWidth(line, typographyArticleTitle.size, style); width > articleTitleTextWidth {
+			t.Errorf("line width = %v, exceeds %v: %q", width, articleTitleTextWidth, line)
 		}
 	}
 }
@@ -81,8 +81,8 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 
 	row := articleRow(news.Article{
 		Source:  strings.Repeat("Notícias internacionais ", 12),
-		Title:   strings.Repeat("A headline with enough words to fill the fixed article width ", 12),
-		Summary: strings.Repeat("A summary with enough words to fill the fixed article width ", 12),
+		Title:   strings.Repeat("Notícias de ação: educação, café e inovação ", 12),
+		Summary: strings.Repeat("Resumo: informação útil, edição e análise ", 12),
 	}, func(string) {})
 	wrapper := row.(*fyne.Container)
 	card := wrapper.Objects[0].(*tappable).content.(*fyne.Container)
@@ -91,12 +91,12 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 	header := body.Objects[0].(*fyne.Container)
 	fields := map[string]*fyne.Container{
 		"source":      header.Objects[0].(*fyne.Container),
-		"title":       body.Objects[1].(*fyne.Container),
+		"title":       body.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	maxWidths := map[string]float32{
 		"source":      articleTextWidth - header.Objects[2].(*canvas.Text).MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize,
-		"title":       articleTextWidth,
+		"title":       articleTitleTextWidth,
 		"description": articleTextWidth,
 	}
 	if got, want := fields["source"].MinSize().Width, maxWidths["source"]; got != want {
@@ -143,7 +143,7 @@ func TestArticleFieldsDoNotReserveBlankLines(t *testing.T) {
 	header := body.Objects[0].(*fyne.Container)
 	fields := map[string]*fyne.Container{
 		"source":      header.Objects[0].(*fyne.Container),
-		"title":       body.Objects[1].(*fyne.Container),
+		"title":       body.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	for name, field := range fields {
@@ -186,6 +186,15 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	if got := color.NRGBAModel.Convert(source.Color).(color.NRGBA); got != secondary {
 		t.Errorf("source color = %v, want secondary metadata color %v", got, secondary)
 	}
+	if title.TextSize != typographyArticleTitle.size || title.TextStyle != typographyArticleTitle.style {
+		t.Errorf("title typography = size %v, style %+v; want %+v", title.TextSize, title.TextStyle, typographyArticleTitle)
+	}
+	if source.TextSize != typographyMetadata.size || source.TextStyle != typographyMetadata.style {
+		t.Errorf("source typography = size %v, style %+v; want %+v", source.TextSize, source.TextStyle, typographyMetadata)
+	}
+	if summary.TextSize != typographyArticleSummary.size || summary.TextStyle != typographyArticleSummary.style {
+		t.Errorf("summary typography = size %v, style %+v; want %+v", summary.TextSize, summary.TextStyle, typographyArticleSummary)
+	}
 	if !title.TextStyle.Bold || title.TextSize <= source.TextSize || title.TextSize <= summary.TextSize {
 		t.Errorf("title typography = size %v, style %+v; want the strongest weight and size", title.TextSize, title.TextStyle)
 	}
@@ -198,6 +207,33 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	}
 	if got, want := color.NRGBAModel.Convert(dot.FillColor).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(articleAccentColorName, theme.VariantLight)).(color.NRGBA); got != want {
 		t.Errorf("article accent indicator color = %v, want brand accent %v", got, want)
+	}
+}
+
+func TestArticleRowShowsExternalLinkIndicatorAndKeepsRowClickable(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	const link = "https://example.com/article"
+	var opened string
+	row := articleRowForVariant(news.Article{Link: link, Title: "Story"}, func(value string) { opened = value }, theme.VariantLight)
+	icon := findCanvasImage(row)
+	if icon == nil {
+		t.Fatal("article row should show a visual indicator for opening the external link")
+	}
+	if got, symbol, fallback := icon.Resource.Name(), actionIcons[iconExternalLink].symbol, actionIcons[iconExternalLink].fallback.Name(); got != symbol+".png" && got != fallback {
+		t.Errorf("external link icon = %q, want SF Symbol %q or SVG fallback %q", got, symbol+".png", fallback)
+	}
+
+	wrapper := row.(*fyne.Container)
+	item, ok := wrapper.Objects[0].(*tappable)
+	if !ok {
+		t.Fatalf("article content = %#v, want the whole row to remain tappable", wrapper.Objects[0])
+	}
+	item.Tapped(nil)
+	if opened != link {
+		t.Errorf("opened link = %q, want %q", opened, link)
 	}
 }
 
@@ -239,6 +275,23 @@ func findCanvasCircle(object fyne.CanvasObject) *canvas.Circle {
 	}
 	if current, ok := object.(*tappable); ok {
 		return findCanvasCircle(current.content)
+	}
+	return nil
+}
+
+func findCanvasImage(object fyne.CanvasObject) *canvas.Image {
+	if image, ok := object.(*canvas.Image); ok {
+		return image
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if found := findCanvasImage(child); found != nil {
+				return found
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findCanvasImage(current.content)
 	}
 	return nil
 }

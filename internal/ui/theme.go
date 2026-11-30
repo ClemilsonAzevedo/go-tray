@@ -23,6 +23,12 @@ type semanticColors struct {
 	error               color.Color
 }
 
+type typographyRole struct {
+	sizeName fyne.ThemeSizeName
+	size     float32
+	style    fyne.TextStyle
+}
+
 type lookTheme struct {
 	light semanticColors
 	dark  semanticColors
@@ -35,6 +41,22 @@ const (
 	articleMetadataTertiaryColorName  fyne.ThemeColorName = "lookNewsMetadataTertiary"
 	articleSeparatorColorName         fyne.ThemeColorName = "lookNewsArticleSeparator"
 	statusMetadataColorName           fyne.ThemeColorName = "lookNewsStatusMetadata"
+)
+
+const (
+	typographyScreenTitleSizeName    fyne.ThemeSizeName = "lookNewsScreenTitle"
+	typographyArticleTitleSizeName   fyne.ThemeSizeName = "lookNewsArticleTitle"
+	typographyArticleSummarySizeName fyne.ThemeSizeName = "lookNewsArticleSummary"
+	typographyMetadataSizeName       fyne.ThemeSizeName = "lookNewsTypographyMetadata"
+	typographyStateSizeName          fyne.ThemeSizeName = "lookNewsTypographyState"
+)
+
+var (
+	typographyScreenTitle    = typographyRole{sizeName: typographyScreenTitleSizeName, size: 17, style: fyne.TextStyle{Bold: true}}
+	typographyArticleTitle   = typographyRole{sizeName: typographyArticleTitleSizeName, size: 13, style: fyne.TextStyle{Bold: true}}
+	typographyArticleSummary = typographyRole{sizeName: typographyArticleSummarySizeName, size: 11}
+	typographyMetadata       = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
+	typographyState          = typographyRole{sizeName: typographyStateSizeName, size: 12}
 )
 
 // NewTheme returns the system-adaptive Fyne theme with slightly roomier spacing.
@@ -141,12 +163,24 @@ func (lookTheme) Icon(n fyne.ThemeIconName) fyne.Resource {
 
 func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	switch n {
+	case typographyScreenTitleSizeName:
+		return typographyScreenTitle.size
+	case typographyArticleTitleSizeName:
+		return typographyArticleTitle.size
+	case typographyArticleSummarySizeName:
+		return typographyArticleSummary.size
+	case typographyMetadataSizeName:
+		return typographyMetadata.size
+	case typographyStateSizeName:
+		return typographyState.size
 	case theme.SizeNameText:
 		return 12
 	case theme.SizeNamePadding:
 		return 7
 	case theme.SizeNameInnerPadding:
 		return 7
+	case theme.SizeNameInlineIcon:
+		return 18
 	}
 	return theme.DefaultTheme().Size(n)
 }

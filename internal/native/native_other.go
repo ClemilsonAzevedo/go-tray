@@ -15,3 +15,6 @@ func StartPopoverPositioner(fyne.Window) {}
 
 // ResolveSemanticPalette reports that native semantic colors are unavailable.
 func ResolveSemanticPalette(bool) (SemanticPalette, bool) { return SemanticPalette{}, false }
+
+// RenderSymbolPNG reports that system SF Symbols are unavailable outside macOS.
+func RenderSymbolPNG(string) ([]byte, bool) { return nil, false }

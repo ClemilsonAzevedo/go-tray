@@ -27,8 +27,34 @@ func TestSettingsSourceRowsOnlyOfferRemoveAction(t *testing.T) {
 	if got, want := len(buttons), 1; got != want {
 		t.Fatalf("source row toolbar buttons = %d, want %d", got, want)
 	}
-	if got, want := buttons[0].icon.Resource.Name(), icDelete.Name(); got != want {
-		t.Errorf("source row action icon = %q, want remove icon %q", got, want)
+	if got, symbol, fallback := buttons[0].icon.Resource.Name(), actionIcons[iconDelete].symbol, actionIcons[iconDelete].fallback.Name(); got != symbol+".png" && got != fallback {
+		t.Errorf("source row action icon = %q, want SF Symbol %q or SVG fallback %q", got, symbol+".png", fallback)
+	}
+}
+
+func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{"https://example.com/feed.xml"})
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	if view.title.TextSize != typographyScreenTitle.size || view.title.TextStyle != typographyScreenTitle.style {
+		t.Errorf("settings title typography = size %v, style %+v; want %+v", view.title.TextSize, view.title.TextStyle, typographyScreenTitle)
+	}
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		view.refreshTheme(variant)
+		assertActionIconResource(t, view.addButton.Icon, iconAddFeed, variant)
+		assertActionIconResource(t, view.submitButton.Icon, iconAddFeed, variant)
+		assertActionIconResource(t, view.cancelButton.Icon, iconClose, variant)
+		assertActionIconResource(t, view.backButton.Icon, iconBack, variant)
+
+		buttons, _ := sourceRowActions(view.rows.Objects[0])
+		if len(buttons) != 1 {
+			t.Fatalf("source row toolbar buttons for variant %v = %d, want one remove action", variant, len(buttons))
+		}
+		assertActionIconResource(t, buttons[0].icon.Resource, iconDelete, variant)
 	}
 }
 
@@ -61,6 +87,9 @@ func TestSettingsErrorStatusUsesSemanticErrorImportance(t *testing.T) {
 	view.setStatus("Não foi possível validar o feed.")
 	if got, want := view.status.Importance, widget.DangerImportance; got != want {
 		t.Errorf("settings status importance = %v, want semantic error importance %v", got, want)
+	}
+	if view.status.SizeName != typographyState.sizeName || view.status.TextStyle != typographyState.style {
+		t.Errorf("settings status typography = size %q, style %+v; want size %q, style %+v", view.status.SizeName, view.status.TextStyle, typographyState.sizeName, typographyState.style)
 	}
 }
 

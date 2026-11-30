@@ -56,8 +56,8 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 		app:     a,
 		client:  client,
 		list:    container.New(layout.NewCustomPaddedVBoxLayout(0)),
-		count:   metadataText("0 artigos", 11, false, articleMetadataSecondaryColorName),
-		updated: metadataText("", 11, false, statusMetadataColorName),
+		count:   metadataText("0 artigos", typographyMetadata, articleMetadataSecondaryColorName),
+		updated: metadataText("", typographyMetadata, statusMetadataColorName),
 	}
 	if updater, ok := client.(interface {
 		SetBackgroundUpdateHandler(func([]string, news.Response))
@@ -66,14 +66,14 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	}
 
 	view.title = canvas.NewText("look news", textMain())
-	view.title.TextSize = 14
-	view.title.TextStyle = fyne.TextStyle{Bold: true}
+	applyTypography(view.title, typographyScreenTitle)
 
-	view.refreshButton = newToolbarButton(icRefresh, false, view.refresh)
+	variant := a.Settings().ThemeVariant()
+	view.refreshButton = newToolbarButton(iconForAction(iconRefresh, variant), false, view.refresh)
 	view.refreshButton.setIconFrames(refreshIconFrames())
 	var navigator *pageNavigator
 	var settingsContent fyne.CanvasObject
-	view.settingsButton = newToolbarButton(icSettings, false, func() {
+	view.settingsButton = newToolbarButton(iconForAction(iconSettings, variant), false, func() {
 		if navigator == nil || settingsContent == nil {
 			return
 		}
@@ -95,7 +95,7 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 		container.New(layout.NewCustomPaddedHBoxLayout(0), brand, layout.NewSpacer(), actions),
 	)
 
-	view.footerDot = metadataText("·", 11, false, statusMetadataColorName)
+	view.footerDot = metadataText("·", typographyMetadata, statusMetadataColorName)
 	view.infoButton = iconButton(themeIcon(a.Settings().ThemeVariant(), icInfoLight, icInfo), func() { showAboutWindow(a) })
 	footer := container.New(layout.NewCustomPaddedLayout(6, 6, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(10),
@@ -138,6 +138,12 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.title.Color = systemColorForVariant(theme.ColorNameForeground, variant)
 	v.title.Refresh()
 	v.brandIcon.SetResource(themeIcon(variant, icEyeLight, icEye))
+	if v.refreshButton != nil {
+		v.refreshButton.setIcon(iconForAction(iconRefresh, variant))
+	}
+	if v.settingsButton != nil {
+		v.settingsButton.setIcon(iconForAction(iconSettings, variant))
+	}
 	v.count.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
 	v.count.Refresh()
 	v.footerDot.Color = systemColorForVariant(statusMetadataColorName, variant)
@@ -413,7 +419,7 @@ func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColor
 	v.rendered = nil
 	v.message = message
 	v.list.Objects = []fyne.CanvasObject{
-		container.NewPadded(richText(message, colorName, theme.SizeNameText, false)),
+		container.NewPadded(richText(message, colorName, typographyState)),
 	}
 	v.messageColorName = colorName
 	v.list.Refresh()
