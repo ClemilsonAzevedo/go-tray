@@ -37,6 +37,42 @@ func TestThemeHidesScrollBarsAndBuiltInShadows(t *testing.T) {
 	}
 }
 
+func TestThemeFallsBackToFyneSemanticColors(t *testing.T) {
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		look := lookTheme{}
+		for _, name := range []fyne.ThemeColorName{
+			theme.ColorNameBackground,
+			theme.ColorNameInputBackground,
+			theme.ColorNameForeground,
+			theme.ColorNameDisabled,
+			theme.ColorNameSeparator,
+			theme.ColorNameSelection,
+			theme.ColorNameSuccess,
+			theme.ColorNameWarning,
+			theme.ColorNameError,
+		} {
+			if got, want := color.NRGBAModel.Convert(look.Color(name, variant)).(color.NRGBA), color.NRGBAModel.Convert(theme.DefaultTheme().Color(name, variant)).(color.NRGBA); got != want {
+				t.Errorf("fallback color %q for variant %v = %v, want Fyne %v", name, variant, got, want)
+			}
+		}
+
+		for _, test := range []struct {
+			name fyne.ThemeColorName
+			base fyne.ThemeColorName
+		}{
+			{articleSummaryColorName, theme.ColorNameDisabled},
+			{articleMetadataSecondaryColorName, theme.ColorNameDisabled},
+			{articleMetadataTertiaryColorName, theme.ColorNameDisabled},
+			{articleSeparatorColorName, theme.ColorNameSeparator},
+			{statusMetadataColorName, theme.ColorNameDisabled},
+		} {
+			if got, want := color.NRGBAModel.Convert(look.Color(test.name, variant)).(color.NRGBA), color.NRGBAModel.Convert(theme.DefaultTheme().Color(test.base, variant)).(color.NRGBA); got != want {
+				t.Errorf("fallback color %q for variant %v = %v, want Fyne %q (%v)", test.name, variant, got, test.base, want)
+			}
+		}
+	}
+}
+
 func TestArticleThemeColors(t *testing.T) {
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		source := NewTheme().Color(articleAccentColorName, variant)
@@ -69,6 +105,14 @@ func TestArticleThemeColors(t *testing.T) {
 		}
 		if got := color.NRGBAModel.Convert(tertiary).(color.NRGBA); got != expectedTertiary {
 			t.Errorf("article tertiary color for variant %v = %v, want %v", variant, got, expectedTertiary)
+		}
+		separator := NewTheme().Color(articleSeparatorColorName, variant)
+		expectedSeparator := color.NRGBA{A: 0x26}
+		if variant == theme.VariantDark {
+			expectedSeparator = color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x26}
+		}
+		if got := color.NRGBAModel.Convert(separator).(color.NRGBA); got != expectedSeparator {
+			t.Errorf("article separator color for variant %v = %v, want %v", variant, got, expectedSeparator)
 		}
 		status := NewTheme().Color(statusMetadataColorName, variant)
 		expectedStatus := color.NRGBA{R: 0x78, G: 0x70, B: 0x6A, A: 0xFF}
@@ -123,6 +167,16 @@ func TestCardHoverTintIsTranslucent(t *testing.T) {
 	_, _, _, alpha := cardHoverColor().RGBA()
 	if alpha == 0xffff {
 		t.Fatal("card hover tint should remain translucent")
+	}
+}
+
+func TestCardHoverUsesSemanticSelectionColor(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	if got, want := color.NRGBAModel.Convert(cardHoverColor()).(color.NRGBA), color.NRGBAModel.Convert(systemColor(theme.ColorNameSelection)).(color.NRGBA); got != want {
+		t.Errorf("card hover color = %v, want semantic selection color %v", got, want)
 	}
 }
 

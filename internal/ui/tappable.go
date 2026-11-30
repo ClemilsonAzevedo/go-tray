@@ -16,13 +16,14 @@ type tappable struct {
 	widget.BaseWidget
 	content    fyne.CanvasObject
 	background *canvas.Rectangle
+	restColor  color.Color
 	onTap      func()
 	hovered    bool
 	animation  *fyne.Animation
 }
 
 func newTappable(c fyne.CanvasObject, background *canvas.Rectangle, f func()) *tappable {
-	t := &tappable{content: c, background: background, onTap: f}
+	t := &tappable{content: c, background: background, restColor: background.FillColor, onTap: f}
 	t.ExtendBaseWidget(t)
 	return t
 }
@@ -43,7 +44,7 @@ func (t *tappable) setHovered(hovered bool) {
 		t.animation.Stop()
 	}
 
-	target := cardColor()
+	target := t.restColor
 	if hovered {
 		target = cardHoverColor()
 	}

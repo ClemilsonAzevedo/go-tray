@@ -1,40 +1,54 @@
 package ui
 
 import (
+	"image/color"
 	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	fyneTest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
 
-func TestArticleRowsKeepFixedDimensions(t *testing.T) {
+func TestArticleRowsUseNaturalHeightsAndSubtleSeparators(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
 
-	articles := []news.Article{
-		{Title: "Short title"},
-		{
-			Title:   strings.Repeat("A long headline that must be clamped ", 12),
-			Summary: strings.Repeat("A long summary that must fit in two lines ", 12),
-		},
+	short := articleRow(news.Article{Title: "Short title"}, func(string) {})
+	long := articleRow(news.Article{
+		Title:   strings.Repeat("A long headline that must be clamped ", 12),
+		Summary: strings.Repeat("A long summary that must fit in two lines ", 12),
+	}, func(string) {})
+
+	if got, want := short.MinSize().Width, float32(articleRowWidth); got != want {
+		t.Errorf("row width = %v, want %v", got, want)
 	}
-	for _, article := range articles {
-		row := articleRow(article, func(string) {})
-		if got, want := row.MinSize(), fyne.NewSize(articleRowWidth, articleCardHeight); got != want {
-			t.Errorf("row size = %v, want %v", got, want)
-		}
-		if article.Summary != "" {
-			wrapper := row.(*fyne.Container)
-			card := wrapper.Objects[0].(*tappable).content.(*fyne.Container)
-			paddedContent := card.Objects[1]
-			if got := paddedContent.MinSize().Height; got > articleCardHeight {
-				t.Errorf("article content height = %v, exceeds fixed card height %v", got, articleCardHeight)
-			}
-		}
+	if short.MinSize().Height >= long.MinSize().Height {
+		t.Errorf("short row height = %v, want less than long row height %v", short.MinSize().Height, long.MinSize().Height)
+	}
+	row, ok := short.(*fyne.Container)
+	if !ok || len(row.Objects) != 2 {
+		t.Fatalf("article row = %#v, want tappable content and separator", short)
+	}
+	if _, ok := row.Objects[0].(*tappable); !ok {
+		t.Fatalf("article content = %#v, want tappable row", row.Objects[0])
+	}
+	separator, ok := row.Objects[1].(*canvas.Rectangle)
+	if !ok {
+		t.Fatalf("article separator = %#v, want a rectangle", row.Objects[1])
+	}
+	if got := separator.MinSize().Height; got <= 0 || got > 1 {
+		t.Errorf("separator height = %v, want a subtle 1 px line", got)
+	}
+	item := row.Objects[0].(*tappable)
+	if got := color.NRGBAModel.Convert(item.background.FillColor).(color.NRGBA); got != (color.NRGBA{}) {
+		t.Errorf("resting row background = %v, want transparent", got)
+	}
+	if item.background.CornerRadius != 0 {
+		t.Errorf("row corner radius = %v, want no card corners", item.background.CornerRadius)
 	}
 }
 
@@ -60,7 +74,7 @@ func TestArticleTextClampsAtTwoLines(t *testing.T) {
 	}
 }
 
-func TestArticleFieldsFitWithinTwoLinesAndCard(t *testing.T) {
+func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -111,12 +125,9 @@ func TestArticleFieldsFitWithinTwoLinesAndCard(t *testing.T) {
 	if !strings.Contains(lastSourceLine, "…") {
 		t.Errorf("long source should be truncated with an ellipsis, got %q", lastSourceLine)
 	}
-	if got := paddedContent.MinSize().Height; got > articleCardHeight {
-		t.Errorf("article content height = %v, exceeds fixed card height %v", got, articleCardHeight)
-	}
 }
 
-func TestArticleFieldsAlignShortTextToBottomOfTwoLineSlots(t *testing.T) {
+func TestArticleFieldsDoNotReserveBlankLines(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -136,17 +147,13 @@ func TestArticleFieldsAlignShortTextToBottomOfTwoLineSlots(t *testing.T) {
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	for name, field := range fields {
-		if len(field.Objects) != 2 {
-			t.Errorf("short %s renders %d lines, want 2 fixed line slots", name, len(field.Objects))
+		if len(field.Objects) != 1 {
+			t.Errorf("short %s renders %d lines, want only its one line of text", name, len(field.Objects))
 			continue
 		}
-		firstLine := field.Objects[0].(*fyne.Container).Objects[0].(*canvas.Text).Text
-		secondLine := field.Objects[1].(*fyne.Container).Objects[0].(*canvas.Text).Text
-		if firstLine != "" {
-			t.Errorf("short %s first line = %q, want an empty reserved line", name, firstLine)
-		}
-		if secondLine == "" {
-			t.Errorf("short %s second line is empty, want the text aligned to the bottom", name)
+		line := field.Objects[0].(*fyne.Container).Objects[0].(*canvas.Text).Text
+		if line == "" {
+			t.Errorf("short %s line is empty, want the text without a reserved blank line", name)
 		}
 	}
 }
@@ -162,15 +169,28 @@ func TestPlainTextPreservesPortugueseAndEnglishCharacters(t *testing.T) {
 	}
 }
 
-func TestArticleSourceUsesLargerAccentTypography(t *testing.T) {
-	if articleSourceTextSize != 11.5 {
-		t.Errorf("source text size = %v, want 11.5", articleSourceTextSize)
+func TestArticleFieldsUseEditorialTypography(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	row := articleRow(news.Article{Source: "Example", Title: "Story title", Summary: "Story summary"}, func(string) {})
+	source := findCanvasText(row, "EXAMPLE")
+	title := findCanvasText(row, "Story title")
+	summary := findCanvasText(row, "Story summary")
+	if source == nil || title == nil || summary == nil {
+		t.Fatalf("article fields not found: source=%v title=%v summary=%v", source, title, summary)
 	}
-	if articleTitleTextSize != 13 {
-		t.Errorf("title text size = %v, want 13", articleTitleTextSize)
+
+	secondary := color.NRGBAModel.Convert(NewTheme().Color(articleMetadataSecondaryColorName, theme.VariantLight)).(color.NRGBA)
+	if got := color.NRGBAModel.Convert(source.Color).(color.NRGBA); got != secondary {
+		t.Errorf("source color = %v, want secondary metadata color %v", got, secondary)
 	}
-	if articleSummaryTextSize != 11.5 {
-		t.Errorf("summary text size = %v, want 11.5", articleSummaryTextSize)
+	if !title.TextStyle.Bold || title.TextSize <= source.TextSize || title.TextSize <= summary.TextSize {
+		t.Errorf("title typography = size %v, style %+v; want the strongest weight and size", title.TextSize, title.TextStyle)
+	}
+	if got, want := color.NRGBAModel.Convert(summary.Color).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(articleSummaryColorName, theme.VariantLight)).(color.NRGBA); got != want {
+		t.Errorf("summary color = %v, want muted color %v", got, want)
 	}
 }
 

@@ -18,15 +18,14 @@ import (
 
 const (
 	articleListHorizontalPadding = 6
-	articleCardHorizontalPadding = 10
-	articleCardVerticalPadding   = 3
-	articleCardHeight            = 120
-	articleSourceTextSize        = 11.5
+	articleRowHorizontalPadding  = 10
+	articleRowVerticalPadding    = 8
+	articleSourceTextSize        = 10.5
 	articleTitleTextSize         = 13
-	articleSummaryTextSize       = 11.5
+	articleSummaryTextSize       = 11
 	articleFieldLineCount        = 2
 	articleRowWidth              = popoverWidth - 2*articleListHorizontalPadding
-	articleTextWidth             = articleRowWidth - 2*articleCardHorizontalPadding
+	articleTextWidth             = articleRowWidth - 2*articleRowHorizontalPadding
 	articleHeaderSpacing         = 6
 	articleMetadataDotSize       = 2.5
 )
@@ -39,25 +38,26 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 	source := strings.ToUpper(plainText(article.Source))
 	updated := metadataTextForVariant(ago(articleTime(article)), 10, false, articleMetadataSecondaryColorName, variant)
 	sourceWidth := articleTextWidth - updated.MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize
-	sourceText := clampedText(source, sourceWidth, articleSourceTextSize, systemColorForVariant(articleAccentColorName, variant), fyne.TextStyle{Bold: true})
-	dot := canvas.NewCircle(systemColorForVariant(articleMetadataTertiaryColorName, variant))
+	sourceText := clampedText(source, sourceWidth, articleSourceTextSize, systemColorForVariant(articleMetadataSecondaryColorName, variant), fyne.TextStyle{})
+	dot := canvas.NewCircle(systemColorForVariant(articleAccentColorName, variant))
 	dotIcon := container.NewCenter(container.NewGridWrap(fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize), dot))
 	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), sourceText, dotIcon, updated)
 	title := clampedText(plainText(article.Title), articleTextWidth, articleTitleTextSize, systemColorForVariant(theme.ColorNameForeground, variant), fyne.TextStyle{Bold: true})
-	summary := clampedText(plainText(article.Summary), articleTextWidth, articleSummaryTextSize, systemColorForVariant(articleSummaryColorName, variant), fyne.TextStyle{})
-	body := container.New(layout.NewCustomPaddedVBoxLayout(2), header, title, summary)
+	bodyObjects := []fyne.CanvasObject{header, title}
+	if summary := plainText(article.Summary); summary != "" {
+		bodyObjects = append(bodyObjects, clampedText(summary, articleTextWidth, articleSummaryTextSize, systemColorForVariant(articleSummaryColorName, variant), fyne.TextStyle{}))
+	}
+	body := container.New(layout.NewCustomPaddedVBoxLayout(4), bodyObjects...)
 
-	background := canvas.NewRectangle(systemColorForVariant(theme.ColorNameBackground, variant))
-	background.CornerRadius = 10
-	card := container.NewStack(
+	background := canvas.NewRectangle(color.Transparent)
+	content := container.NewStack(
 		background,
-		container.New(
-			layout.NewCustomPaddedLayout(articleCardVerticalPadding, articleCardVerticalPadding, articleCardHorizontalPadding, articleCardHorizontalPadding),
-			body,
-		),
+		container.New(layout.NewCustomPaddedLayout(articleRowVerticalPadding, articleRowVerticalPadding, articleRowHorizontalPadding, articleRowHorizontalPadding), body),
 	)
-	tappable := newTappable(card, background, func() { open(article.Link) })
-	return container.New(layout.NewGridWrapLayout(fyne.NewSize(articleRowWidth, articleCardHeight)), tappable)
+	tappable := newTappable(content, background, func() { open(article.Link) })
+	separator := canvas.NewRectangle(systemColorForVariant(articleSeparatorColorName, variant))
+	separator.SetMinSize(fyne.NewSize(articleRowWidth, 1))
+	return container.New(layout.NewCustomPaddedVBoxLayout(0), tappable, separator)
 }
 
 func ago(value time.Time) string {
@@ -143,10 +143,11 @@ func clampTextLines(text string, maxWidth float32, maxLines int, size float32, s
 }
 
 func clampedText(text string, maxWidth, size float32, textColor color.Color, style fyne.TextStyle) *fyne.Container {
-	lines := strings.Split(clampTextLines(text, maxWidth, articleFieldLineCount, size, style), "\n")
-	for len(lines) < articleFieldLineCount {
-		lines = append([]string{""}, lines...)
+	clamped := clampTextLines(text, maxWidth, articleFieldLineCount, size, style)
+	if clamped == "" {
+		return container.NewVBox()
 	}
+	lines := strings.Split(clamped, "\n")
 
 	measure := canvas.NewText("Mg", textColor)
 	measure.TextSize = size

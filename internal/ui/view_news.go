@@ -39,9 +39,11 @@ type newsView struct {
 	message        string
 	lastUpdated    time.Time
 	lastAttempt    time.Time
+	messageColorName fyne.ThemeColorName
 	refreshID      uint64
 	entryAnimation *fyne.Animation
 	loading        bool
+	statusIsError  bool
 }
 
 const (
@@ -53,7 +55,7 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	view := &newsView{
 		app:     a,
 		client:  client,
-		list:    container.New(layout.NewCustomPaddedVBoxLayout(4)),
+		list:    container.New(layout.NewCustomPaddedVBoxLayout(0)),
 		count:   metadataText("0 artigos", 11, false, articleMetadataSecondaryColorName),
 		updated: metadataText("", 11, false, statusMetadataColorName),
 	}
@@ -140,14 +142,18 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.count.Refresh()
 	v.footerDot.Color = systemColorForVariant(statusMetadataColorName, variant)
 	v.footerDot.Refresh()
-	v.updated.Color = systemColorForVariant(statusMetadataColorName, variant)
+	updatedColorName := statusMetadataColorName
+	if v.statusIsError {
+		updatedColorName = theme.ColorNameError
+	}
+	v.updated.Color = systemColorForVariant(updatedColorName, variant)
 	v.updated.Refresh()
 	v.infoButton.SetIcon(themeIcon(variant, icInfoLight, icInfo))
 	if v.settingsButton != nil {
 		v.settingsButton.Refresh()
 	}
 	for _, line := range v.separators {
-		line.FillColor = systemColorForVariant(theme.ColorNameInputBorder, variant)
+		line.FillColor = systemColorForVariant(theme.ColorNameSeparator, variant)
 		line.Refresh()
 	}
 
@@ -156,7 +162,7 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 		v.rendered = nil
 		v.showArticlesForVariant(articles, variant)
 	} else if v.message != "" {
-		v.showMessage(v.message)
+		v.showMessageForColor(v.message, v.messageColorName)
 	}
 	v.content.Refresh()
 }
@@ -270,18 +276,21 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 	v.count.Text = articleCount(snapshot.Total)
 	v.count.Refresh()
 	if err != nil {
+		v.statusIsError = true
 		v.lastUpdated = snapshot.Updated
 		if len(snapshot.Articles) > 0 {
 			v.showArticles(snapshot.Articles)
 			v.updated.Text = "erro · usando cache"
 		} else {
-			v.showMessage("Não foi possível carregar as notícias.\n" + err.Error())
+			v.showMessageForColor("Não foi possível carregar as notícias.\n"+err.Error(), theme.ColorNameError)
 			v.updated.Text = "erro ao atualizar"
 		}
+		v.updated.Color = systemColor(theme.ColorNameError)
 		v.updated.Refresh()
 		return
 	}
 
+	v.statusIsError = false
 	if len(snapshot.Articles) == 0 {
 		if len(loadSources(v.app)) == 0 {
 			v.showMessage("Adicione uma fonte RSS para começar.")
@@ -311,7 +320,6 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 		row := articleRowForVariant(article, v.openArticle, variant)
 		if v.app != nil && isNewArticle(article, v.rendered) {
 			overlay := canvas.NewRectangle(background)
-			overlay.CornerRadius = 10
 			row = container.NewStack(row, overlay)
 			overlays = append(overlays, overlay)
 		}
@@ -320,6 +328,7 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 	v.list.Objects = objects
 	v.rendered = slices.Clone(articles)
 	v.message = ""
+	v.messageColorName = ""
 	v.list.Refresh()
 	v.animateArticleEntries(overlays, background)
 }
@@ -396,12 +405,17 @@ func sameArticles(left, right []news.Article) bool {
 }
 
 func (v *newsView) showMessage(message string) {
+	v.showMessageForColor(message, theme.ColorNameDisabled)
+}
+
+func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColorName) {
 	v.stopArticleEntryAnimation()
 	v.rendered = nil
 	v.message = message
 	v.list.Objects = []fyne.CanvasObject{
-		container.NewPadded(richText(message, theme.ColorNameDisabled, theme.SizeNameText, false)),
+		container.NewPadded(richText(message, colorName, theme.SizeNameText, false)),
 	}
+	v.messageColorName = colorName
 	v.list.Refresh()
 }
 
@@ -445,12 +459,17 @@ func pollInterval() time.Duration {
 }
 
 func (v *newsView) updateUpdatedLabel() {
+	if v.statusIsError {
+		return
+	}
 	if v.lastUpdated.IsZero() {
 		v.updated.Text = ""
+		v.updated.Color = systemColor(statusMetadataColorName)
 		v.updated.Refresh()
 		return
 	}
 	v.updated.Text = "atualizado " + ago(v.lastUpdated)
+	v.updated.Color = systemColor(statusMetadataColorName)
 	v.updated.Refresh()
 }
 

@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"image/color"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -33,6 +34,31 @@ func TestTappableHoverAndClick(t *testing.T) {
 		t.Fatal("leaving the item should deactivate the visual state")
 	}
 	item.animation.Stop()
+}
+
+func TestTappableRestoresItsInitialBackground(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	for _, initial := range []color.Color{cardColor(), color.Transparent} {
+		background := canvas.NewRectangle(initial)
+		item := newTappable(container.NewStack(background), background, nil)
+
+		item.MouseIn(nil)
+		item.animation.Tick(1)
+		gotHover := color.NRGBAModel.Convert(background.FillColor).(color.NRGBA)
+		wantHoverAlpha := color.NRGBAModel.Convert(cardHoverColor()).(color.NRGBA).A
+		if gotHover.A != wantHoverAlpha {
+			t.Errorf("hover background alpha = %v, want %v", gotHover.A, wantHoverAlpha)
+		}
+
+		item.MouseOut()
+		item.animation.Tick(1)
+		if got, want := color.NRGBAModel.Convert(background.FillColor).(color.NRGBA), color.NRGBAModel.Convert(initial).(color.NRGBA); got != want {
+			t.Errorf("restored background = %v, want initial color %v", got, want)
+		}
+		item.animation.Stop()
+	}
 }
 
 func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {

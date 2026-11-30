@@ -2,6 +2,7 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"slices"
 	"testing"
@@ -274,6 +275,39 @@ func TestShowMessageInvalidatesRenderedArticles(t *testing.T) {
 	}
 }
 
+func TestNewsViewErrorsUseSemanticErrorColor(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	for _, articles := range [][]news.Article{nil, {{Title: "Cached article"}}} {
+		view := &newsView{
+			list:    container.NewVBox(),
+			count:   canvas.NewText("0 artigos", color.Black),
+			updated: canvas.NewText("", color.Black),
+		}
+		view.render(articleSnapshot{Articles: articles}, errors.New("offline"))
+
+		if got, want := color.NRGBAModel.Convert(view.updated.Color).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameError, theme.VariantLight)).(color.NRGBA); got != want {
+			t.Errorf("error status color with %d cached articles = %v, want semantic error %v", len(articles), got, want)
+		}
+		if len(articles) == 0 {
+			message, ok := view.list.Objects[0].(*fyne.Container)
+			if !ok || len(message.Objects) == 0 {
+				t.Fatalf("error message container = %#v, want rich text", view.list.Objects[0])
+			}
+			body, ok := message.Objects[0].(*widget.RichText)
+			if !ok || len(body.Segments) == 0 {
+				t.Fatalf("error message body = %#v, want a rich text segment", message.Objects[0])
+			}
+			segment, ok := body.Segments[0].(*widget.TextSegment)
+			if !ok || segment.Style.ColorName != theme.ColorNameError {
+				t.Errorf("error message color role = %#v, want %q", body.Segments[0], theme.ColorNameError)
+			}
+		}
+	}
+}
+
 func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
@@ -298,7 +332,7 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	view.refreshTheme(theme.VariantDark)
 
 	if view.list.Objects[0] == oldRow {
-		t.Fatal("theme refresh should rebuild existing article cards")
+		t.Fatal("theme refresh should rebuild existing article rows")
 	}
 	if got, want := view.brandIcon.Resource.Name(), icEye.Name(); got != want {
 		t.Errorf("brand icon = %q, want %q", got, want)
@@ -311,9 +345,9 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	if source == nil {
 		t.Fatal("rebuilt article source text was not found")
 	}
-	wantColor := color.NRGBAModel.Convert(NewTheme().Color(articleAccentColorName, theme.VariantDark)).(color.NRGBA)
+	wantColor := color.NRGBAModel.Convert(NewTheme().Color(articleMetadataSecondaryColorName, theme.VariantDark)).(color.NRGBA)
 	if got := color.NRGBAModel.Convert(source.Color).(color.NRGBA); got != wantColor {
-		t.Errorf("article source color = %v, want %v", got, wantColor)
+		t.Errorf("article source metadata color = %v, want %v", got, wantColor)
 	}
 	if !sameArticles(view.rendered, []news.Article{article}) {
 		t.Errorf("theme refresh changed rendered article data: %v", view.rendered)
