@@ -21,29 +21,29 @@ import (
 )
 
 type newsView struct {
-	app            fyne.App
-	client         news.Service
-	content        *fyne.Container
-	list           *fyne.Container
-	title          *canvas.Text
-	brandIcon      *widget.Icon
-	count          *canvas.Text
-	footerDot      *canvas.Text
-	updated        *canvas.Text
-	infoButton     *widget.Button
-	settingsButton *toolbarButton
-	settingsView   *sourcesView
-	separators     []*canvas.Rectangle
-	refreshButton  *toolbarButton
-	rendered       []news.Article
-	message        string
-	lastUpdated    time.Time
-	lastAttempt    time.Time
+	app              fyne.App
+	client           news.Service
+	content          *fyne.Container
+	list             *fyne.Container
+	title            *canvas.Text
+	brandIcon        *widget.Icon
+	count            *canvas.Text
+	footerDot        *canvas.Text
+	updated          *canvas.Text
+	infoButton       *widget.Button
+	settingsButton   *toolbarButton
+	settingsView     *sourcesView
+	separators       []*canvas.Rectangle
+	refreshButton    *toolbarButton
+	rendered         []news.Article
+	message          string
+	lastUpdated      time.Time
+	lastAttempt      time.Time
 	messageColorName fyne.ThemeColorName
-	refreshID      uint64
-	entryAnimation *fyne.Animation
-	loading        bool
-	statusIsError  bool
+	refreshID        uint64
+	entryAnimation   *fyne.Animation
+	loading          bool
+	statusIsError    bool
 }
 
 const (

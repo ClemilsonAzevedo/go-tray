@@ -24,6 +24,7 @@ type sourcesView struct {
 	heading        *canvas.Text
 	panelBorder    *canvas.Rectangle
 	exitBackground *canvas.Rectangle
+	exitLabel      *canvas.Text
 	entry          *widget.Entry
 	status         *widget.Label
 	addButton      *widget.Button
@@ -93,8 +94,9 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	exitBackground.StrokeWidth = 1
 	exitBackground.SetMinSize(fyne.NewSize(48, 42))
 	v.exitBackground = exitBackground
-	exitLabel := canvas.NewText("Sair do Look News", color.NRGBA{R: 0xF2, G: 0x8B, B: 0x91, A: 0xFF})
+	exitLabel := canvas.NewText("Sair do Look News", systemColorForVariant(theme.ColorNameError, variant))
 	exitLabel.TextStyle = fyne.TextStyle{Bold: true}
+	v.exitLabel = exitLabel
 	exitButton := newTappable(container.NewStack(exitBackground, container.NewCenter(exitLabel)), exitBackground, onQuit)
 	footer := container.New(layout.NewCustomPaddedLayout(8, 14, 14, 14), exitButton)
 
@@ -111,7 +113,7 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.heading.Color = systemColorForVariant(theme.ColorNameDisabled, variant)
 		v.heading.Refresh()
 	}
-	borderColor := systemColorForVariant(theme.ColorNameInputBorder, variant)
+	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
 	if v.panelBorder != nil {
 		v.panelBorder.StrokeColor = borderColor
 		v.panelBorder.Refresh()
@@ -120,6 +122,10 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.exitBackground.FillColor = systemColorForVariant(theme.ColorNameBackground, variant)
 		v.exitBackground.StrokeColor = borderColor
 		v.exitBackground.Refresh()
+	}
+	if v.exitLabel != nil {
+		v.exitLabel.Color = systemColorForVariant(theme.ColorNameError, variant)
+		v.exitLabel.Refresh()
 	}
 	v.entry.Refresh()
 	v.status.Refresh()
@@ -132,7 +138,7 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 func (v *sourcesView) rebuildSources() {
 	v.rows.Objects = nil
 	variant := v.app.Settings().ThemeVariant()
-	borderColor := systemColorForVariant(theme.ColorNameInputBorder, variant)
+	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
 	sources := loadSources(v.app)
 	if len(sources) == 0 {
 		v.rows.Add(container.NewPadded(widget.NewLabel("Nenhuma fonte cadastrada.")))
@@ -253,6 +259,9 @@ func (v *sourcesView) setBusy(busy bool) {
 }
 
 func (v *sourcesView) setStatus(message string) {
+	if message != "" {
+		v.status.Importance = widget.DangerImportance
+	}
 	v.status.SetText(message)
 	if message == "" {
 		v.status.Hide()

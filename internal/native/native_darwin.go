@@ -8,6 +8,58 @@ package native
 #import <Cocoa/Cocoa.h>
 #include <stdint.h>
 
+enum {
+  LOOK_NEWS_BACKGROUND,
+  LOOK_NEWS_CONTROL_BACKGROUND,
+  LOOK_NEWS_FOREGROUND,
+  LOOK_NEWS_SECONDARY_FOREGROUND,
+  LOOK_NEWS_TERTIARY_FOREGROUND,
+  LOOK_NEWS_DISABLED,
+  LOOK_NEWS_SEPARATOR,
+  LOOK_NEWS_SELECTION,
+  LOOK_NEWS_SUCCESS,
+  LOOK_NEWS_WARNING,
+  LOOK_NEWS_ERROR
+};
+
+static NSColor *lookNewsSemanticColor(int role) {
+  switch (role) {
+    case LOOK_NEWS_BACKGROUND: return [NSColor windowBackgroundColor];
+    case LOOK_NEWS_CONTROL_BACKGROUND: return [NSColor controlBackgroundColor];
+    case LOOK_NEWS_FOREGROUND: return [NSColor labelColor];
+    case LOOK_NEWS_SECONDARY_FOREGROUND: return [NSColor secondaryLabelColor];
+    case LOOK_NEWS_TERTIARY_FOREGROUND: return [NSColor tertiaryLabelColor];
+    case LOOK_NEWS_DISABLED: return [NSColor disabledControlTextColor];
+    case LOOK_NEWS_SEPARATOR: return [NSColor separatorColor];
+    case LOOK_NEWS_SELECTION: return [NSColor selectedContentBackgroundColor];
+    case LOOK_NEWS_SUCCESS: return [NSColor systemGreenColor];
+    case LOOK_NEWS_WARNING: return [NSColor systemOrangeColor];
+    case LOOK_NEWS_ERROR: return [NSColor systemRedColor];
+    default: return nil;
+  }
+}
+
+static int lookNewsResolveSemanticColor(int dark, int role, uint8_t *red, uint8_t *green, uint8_t *blue, uint8_t *alpha) {
+  @autoreleasepool {
+    NSAppearanceName appearanceName = dark ? NSAppearanceNameDarkAqua : NSAppearanceNameAqua;
+    NSAppearance *appearance = [NSAppearance appearanceNamed:appearanceName];
+    NSColor *semantic = lookNewsSemanticColor(role);
+    if (!appearance || !semantic) return 0;
+
+    __block NSColor *resolved = nil;
+    [appearance performAsCurrentDrawingAppearance:^{
+      resolved = [semantic colorUsingColorSpace:[NSColorSpace sRGBColorSpace]];
+    }];
+    if (!resolved) return 0;
+
+    *red = (uint8_t)(resolved.redComponent * 255.0 + 0.5);
+    *green = (uint8_t)(resolved.greenComponent * 255.0 + 0.5);
+    *blue = (uint8_t)(resolved.blueComponent * 255.0 + 0.5);
+    *alpha = (uint8_t)(resolved.alphaComponent * 255.0 + 0.5);
+    return 1;
+  }
+}
+
 static int popoverVisible(uintptr_t p) {
   return ((NSWindow *)p).isVisible ? 1 : 0;
 }
@@ -176,6 +228,7 @@ static void popoverPlace(uintptr_t p) {
 import "C"
 
 import (
+	"image/color"
 	"time"
 
 	"fyne.io/fyne/v2"
@@ -211,6 +264,39 @@ func nativePlace(ctx any) {
 	if p := nsWindowOf(ctx); p != 0 {
 		C.popoverPlace(C.uintptr_t(p))
 	}
+}
+
+// ResolveSemanticPalette snapshots AppKit colors for Aqua or Dark Aqua.
+func ResolveSemanticPalette(dark bool) (SemanticPalette, bool) {
+	darkAppearance := C.int(0)
+	if dark {
+		darkAppearance = 1
+	}
+	resolve := func(role C.int) color.Color {
+		var red, green, blue, alpha C.uint8_t
+		if C.lookNewsResolveSemanticColor(darkAppearance, role, &red, &green, &blue, &alpha) == 0 {
+			return nil
+		}
+		return color.NRGBA{R: uint8(red), G: uint8(green), B: uint8(blue), A: uint8(alpha)}
+	}
+
+	palette := SemanticPalette{
+		Background:          resolve(C.LOOK_NEWS_BACKGROUND),
+		ControlBackground:   resolve(C.LOOK_NEWS_CONTROL_BACKGROUND),
+		Foreground:          resolve(C.LOOK_NEWS_FOREGROUND),
+		SecondaryForeground: resolve(C.LOOK_NEWS_SECONDARY_FOREGROUND),
+		TertiaryForeground:  resolve(C.LOOK_NEWS_TERTIARY_FOREGROUND),
+		Disabled:            resolve(C.LOOK_NEWS_DISABLED),
+		Separator:           resolve(C.LOOK_NEWS_SEPARATOR),
+		Selection:           resolve(C.LOOK_NEWS_SELECTION),
+		Success:             resolve(C.LOOK_NEWS_SUCCESS),
+		Warning:             resolve(C.LOOK_NEWS_WARNING),
+		Error:               resolve(C.LOOK_NEWS_ERROR),
+	}
+	available := palette.Background != nil || palette.ControlBackground != nil || palette.Foreground != nil ||
+		palette.SecondaryForeground != nil || palette.TertiaryForeground != nil || palette.Disabled != nil ||
+		palette.Separator != nil || palette.Selection != nil || palette.Success != nil || palette.Warning != nil || palette.Error != nil
+	return palette, available
 }
 
 // ActivateApp brings the app to the foreground for its secondary windows.

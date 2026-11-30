@@ -2,11 +2,13 @@ package ui
 
 import (
 	"image/color"
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
 	fyneTest "fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -27,6 +29,48 @@ func TestSettingsSourceRowsOnlyOfferRemoveAction(t *testing.T) {
 	}
 	if got, want := buttons[0].icon.Resource.Name(), icDelete.Name(); got != want {
 		t.Errorf("source row action icon = %q, want remove icon %q", got, want)
+	}
+}
+
+func TestSettingsExitActionUsesSemanticErrorColor(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	content := view.content(func() {}, func() {})
+	exitLabel := findCanvasText(content, "Sair do Look News")
+	if exitLabel == nil {
+		t.Fatal("settings exit action label was not found")
+	}
+
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		view.refreshTheme(variant)
+		want := color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameError, variant)).(color.NRGBA)
+		if got := color.NRGBAModel.Convert(exitLabel.Color).(color.NRGBA); got != want {
+			t.Errorf("exit label color for variant %v = %v, want semantic error color %v", variant, got, want)
+		}
+	}
+}
+
+func TestSettingsErrorStatusUsesSemanticErrorImportance(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	view := newSourcesView(app, nil, nil)
+
+	view.setStatus("Não foi possível validar o feed.")
+	if got, want := view.status.Importance, widget.DangerImportance; got != want {
+		t.Errorf("settings status importance = %v, want semantic error importance %v", got, want)
+	}
+}
+
+func TestDeleteIconUsesNeutralStrokeInsteadOfBrightRed(t *testing.T) {
+	svg := string(icDelete.Content())
+	if strings.Contains(svg, "#FF453A") {
+		t.Fatal("delete icon still contains the bright red stroke")
+	}
+	if !strings.Contains(svg, `stroke="#85858D"`) {
+		t.Errorf("delete icon stroke = %q, want the neutral toolbar icon color", svg)
 	}
 }
 

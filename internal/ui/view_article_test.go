@@ -174,7 +174,7 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
 
-	row := articleRow(news.Article{Source: "Example", Title: "Story title", Summary: "Story summary"}, func(string) {})
+	row := articleRowForVariant(news.Article{Source: "Example", Title: "Story title", Summary: "Story summary"}, func(string) {}, theme.VariantLight)
 	source := findCanvasText(row, "EXAMPLE")
 	title := findCanvasText(row, "Story title")
 	summary := findCanvasText(row, "Story summary")
@@ -192,17 +192,53 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	if got, want := color.NRGBAModel.Convert(summary.Color).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(articleSummaryColorName, theme.VariantLight)).(color.NRGBA); got != want {
 		t.Errorf("summary color = %v, want muted color %v", got, want)
 	}
+	dot := findCanvasCircle(row)
+	if dot == nil {
+		t.Fatal("article accent indicator was not found")
+	}
+	if got, want := color.NRGBAModel.Convert(dot.FillColor).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(articleAccentColorName, theme.VariantLight)).(color.NRGBA); got != want {
+		t.Errorf("article accent indicator color = %v, want brand accent %v", got, want)
+	}
 }
 
-func TestToolbarHoverOnlyBrightensCircle(t *testing.T) {
-	for _, danger := range []bool{false, true} {
-		normal := toolbarButtonColor(danger, false)
-		hovered := toolbarButtonColor(danger, true)
-		if normal.R != hovered.R || normal.G != hovered.G || normal.B != hovered.B {
-			t.Errorf("danger=%v: hover changed circle hue from %v to %v", danger, normal, hovered)
+func TestToolbarHoverUsesBrandAndSemanticDangerColors(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	variant := app.Settings().ThemeVariant()
+	for _, test := range []struct {
+		danger bool
+		name   fyne.ThemeColorName
+	}{
+		{false, theme.ColorNamePrimary},
+		{true, theme.ColorNameError},
+	} {
+		normal := toolbarButtonColor(test.danger, false)
+		hovered := toolbarButtonColor(test.danger, true)
+		want := color.NRGBAModel.Convert(app.Settings().Theme().Color(test.name, variant)).(color.NRGBA)
+		if got := (color.NRGBA{R: hovered.R, G: hovered.G, B: hovered.B}); got != (color.NRGBA{R: want.R, G: want.G, B: want.B}) {
+			t.Errorf("danger=%v variant=%v hover hue = %v, want semantic hue %v", test.danger, variant, got, want)
 		}
 		if hovered.A <= normal.A {
-			t.Errorf("danger=%v: hover alpha = %d, want greater than %d", danger, hovered.A, normal.A)
+			t.Errorf("danger=%v variant=%v hover alpha = %d, want greater than %d", test.danger, variant, hovered.A, normal.A)
 		}
 	}
+}
+
+func findCanvasCircle(object fyne.CanvasObject) *canvas.Circle {
+	if current, ok := object.(*canvas.Circle); ok {
+		return current
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if found := findCanvasCircle(child); found != nil {
+				return found
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findCanvasCircle(current.content)
+	}
+	return nil
 }

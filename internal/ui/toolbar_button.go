@@ -8,6 +8,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/driver/desktop"
+	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 )
 
@@ -150,12 +151,19 @@ func (b *toolbarButton) setHovered(hovered bool) {
 }
 
 func toolbarButtonColor(danger, hovered bool) color.NRGBA {
-	fill := color.NRGBA{R: 0x78, G: 0x78, B: 0x80, A: 0x1F}
+	colorName := theme.ColorNameForeground
 	if danger {
-		fill = color.NRGBA{R: 0xFF, G: 0x3B, B: 0x30, A: 0x1F}
+		colorName = theme.ColorNameError
 	}
 	if hovered {
+		if !danger {
+			colorName = theme.ColorNamePrimary
+		}
+		fill := color.NRGBAModel.Convert(systemColor(colorName)).(color.NRGBA)
 		fill.A = 0x38
+		return fill
 	}
+	fill := color.NRGBAModel.Convert(systemColor(colorName)).(color.NRGBA)
+	fill.A = 0x1F
 	return fill
 }

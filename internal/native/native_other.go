@@ -12,3 +12,6 @@ func MarkTrayIconTemplate() {}
 
 // StartPopoverPositioner is a no-op outside macOS.
 func StartPopoverPositioner(fyne.Window) {}
+
+// ResolveSemanticPalette reports that native semantic colors are unavailable.
+func ResolveSemanticPalette(bool) (SemanticPalette, bool) { return SemanticPalette{}, false }

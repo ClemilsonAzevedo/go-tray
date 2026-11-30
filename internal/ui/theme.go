@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"math"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/theme"
@@ -73,7 +74,7 @@ func themeIcon(variant fyne.ThemeVariant, light, dark fyne.Resource) fyne.Resour
 	return dark
 }
 
-	func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
 	colors := t.light
 	if v == theme.VariantDark {
 		colors = t.dark
@@ -88,6 +89,8 @@ func themeIcon(variant fyne.ThemeVariant, light, dark fyne.Resource) fyne.Resour
 	switch n {
 	case theme.ColorNamePrimary:
 		return brandAccent(v)
+	case theme.ColorNameHover:
+		return brandAccentTint(v, 0x1F)
 	case theme.ColorNameForegroundOnPrimary:
 		return color.NRGBA{R: 0x2B, G: 0x22, B: 0x1E, A: 0xFF}
 	case theme.ColorNameBackground:
@@ -107,7 +110,7 @@ func themeIcon(variant fyne.ThemeVariant, light, dark fyne.Resource) fyne.Resour
 	case theme.ColorNameWarning:
 		return semanticColor(colors.warning, theme.ColorNameWarning)
 	case theme.ColorNameError:
-		return semanticColor(colors.error, theme.ColorNameError)
+		return mutedErrorColor(semanticColor(colors.error, theme.ColorNameError), v)
 	case theme.ColorNameShadow:
 		return color.Transparent
 	case theme.ColorNameScrollBar:
@@ -155,6 +158,81 @@ func brandAccent(variant fyne.ThemeVariant) color.Color {
 	return color.NRGBA{R: 0xED, G: 0xB2, B: 0x99, A: 0xFF}
 }
 
+func brandAccentTint(variant fyne.ThemeVariant, alpha uint8) color.NRGBA {
+	accent := color.NRGBAModel.Convert(brandAccent(variant)).(color.NRGBA)
+	accent.A = alpha
+	return accent
+}
+
+func mutedErrorColor(value color.Color, variant fyne.ThemeVariant) color.Color {
+	base := color.NRGBAModel.Convert(value).(color.NRGBA)
+	hue, saturation, lightness := rgbToHSL(float64(base.R)/0xFF, float64(base.G)/0xFF, float64(base.B)/0xFF)
+	hue = math.Mod(hue+8, 360)
+	saturation *= 0.55
+	if variant == theme.VariantDark {
+		lightness = max(lightness, 0.57)
+	} else {
+		lightness = min(lightness, 0.45)
+	}
+	red, green, blue := hslToRGB(hue, saturation, lightness)
+	return color.NRGBA{
+		R: uint8(math.Round(red * 0xFF)),
+		G: uint8(math.Round(green * 0xFF)),
+		B: uint8(math.Round(blue * 0xFF)),
+		A: base.A,
+	}
+}
+
+func rgbToHSL(red, green, blue float64) (hue, saturation, lightness float64) {
+	maxValue := max(red, green, blue)
+	minValue := min(red, green, blue)
+	delta := maxValue - minValue
+	lightness = (maxValue + minValue) / 2
+	if delta == 0 {
+		return 0, 0, lightness
+	}
+
+	if lightness > 0.5 {
+		saturation = delta / (2 - maxValue - minValue)
+	} else {
+		saturation = delta / (maxValue + minValue)
+	}
+	switch maxValue {
+	case red:
+		hue = (green - blue) / delta
+		if green < blue {
+			hue += 6
+		}
+	case green:
+		hue = (blue-red)/delta + 2
+	case blue:
+		hue = (red-green)/delta + 4
+	}
+	hue *= 60
+	return hue, saturation, lightness
+}
+
+func hslToRGB(hue, saturation, lightness float64) (red, green, blue float64) {
+	chroma := (1 - math.Abs(2*lightness-1)) * saturation
+	secondary := chroma * (1 - math.Abs(math.Mod(hue/60, 2)-1))
+	match := lightness - chroma/2
+	switch {
+	case hue < 60:
+		red, green = chroma, secondary
+	case hue < 120:
+		red, green = secondary, chroma
+	case hue < 180:
+		green, blue = chroma, secondary
+	case hue < 240:
+		green, blue = secondary, chroma
+	case hue < 300:
+		red, blue = secondary, chroma
+	default:
+		red, blue = chroma, secondary
+	}
+	return red + match, green + match, blue + match
+}
+
 func systemColor(name fyne.ThemeColorName) color.Color {
 	return systemColorForVariant(name, currentThemeVariant())
 }
@@ -178,6 +256,6 @@ func textMain() color.Color { return systemColor(theme.ColorNameForeground) }
 
 func cardColor() color.Color { return systemColor(theme.ColorNameBackground) }
 
-func cardHoverColor() color.Color { return systemColor(theme.ColorNameSelection) }
+func cardHoverColor() color.Color { return systemColor(theme.ColorNameHover) }
 
 func lineColor() color.Color { return systemColor(theme.ColorNameSeparator) }
