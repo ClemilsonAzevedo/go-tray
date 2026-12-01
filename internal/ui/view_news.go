@@ -57,11 +57,13 @@ type newsView struct {
 	copyPreviousColor color.Color
 	loading           bool
 	statusIsError     bool
+	motionReduced     func() bool
 }
 
 const (
-	articleEntryFadeDuration = 220 * time.Millisecond
-	articleEntryStagger      = 45 * time.Millisecond
+	articleEntryMaxAnimatedArticles = 4
+	articleEntryFadeDuration        = 180 * time.Millisecond
+	articleEntryStagger             = 24 * time.Millisecond
 )
 
 func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands) {
@@ -356,10 +358,14 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 	rows := make([]*tappable, 0, len(articles))
 	states := make([]*articleRowState, 0, len(articles))
 	background := systemColorForVariant(theme.ColorNameBackground, variant)
+	var entryAnimationFlags []bool
+	if v.app != nil {
+		entryAnimationFlags = articleEntryFlags(articles, v.rendered, articleEntryMaxAnimatedArticles)
+	}
 	if v.statusIsError {
 		objects = append(objects, cacheErrorNotice(variant, v.refreshAction))
 	}
-	for _, article := range articles {
+	for index, article := range articles {
 		row := articleRowForVariant(article, v.openArticle, variant, v.showCopyFeedback)
 		if state := articleRowStateFor(row); state != nil {
 			states = append(states, state)
@@ -370,7 +376,7 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 			rowTappable.onHoverChange = func(hovered bool) { v.setHoveredArticle(rowTappable, hovered) }
 			rows = append(rows, rowTappable)
 		}
-		if v.app != nil && isNewArticle(article, v.rendered) {
+		if v.app != nil && index < len(entryAnimationFlags) && entryAnimationFlags[index] {
 			overlay := canvas.NewRectangle(background)
 			row = container.NewStack(row, overlay)
 			overlays = append(overlays, overlay)
@@ -506,17 +512,53 @@ func isNewArticle(article news.Article, existing []news.Article) bool {
 	return true
 }
 
+func articleEntryFlags(articles, existing []news.Article, limit int) []bool {
+	if limit <= 0 || len(articles) == 0 {
+		return nil
+	}
+	flags := make([]bool, len(articles))
+	var existingLinks map[string]struct{}
+	for _, article := range existing {
+		if article.Link == "" {
+			continue
+		}
+		if existingLinks == nil {
+			existingLinks = make(map[string]struct{}, len(existing))
+		}
+		existingLinks[article.Link] = struct{}{}
+	}
+
+	remaining := limit
+	for index, article := range articles {
+		if remaining == 0 {
+			break
+		}
+		isNew := false
+		if article.Link != "" {
+			_, exists := existingLinks[article.Link]
+			isNew = !exists
+		} else {
+			isNew = isNewArticle(article, existing)
+		}
+		if isNew {
+			flags[index] = true
+			remaining--
+		}
+	}
+	return flags
+}
+
 func (v *newsView) animateArticleEntries(overlays []*canvas.Rectangle, background color.Color) {
 	if len(overlays) == 0 || v.app == nil {
 		return
 	}
-	if shouldReduceMotion() {
+	if v.reduceMotion() {
 		for _, overlay := range overlays {
 			overlay.Hide()
 		}
 		return
 	}
-	duration := articleEntryFadeDuration + time.Duration(len(overlays)-1)*articleEntryStagger
+	duration := articleEntryDuration(len(overlays))
 	var animation *fyne.Animation
 	animation = fyne.NewAnimation(duration, func(progress float32) {
 		elapsed := time.Duration(float64(duration) * float64(progress))
@@ -537,6 +579,23 @@ func (v *newsView) animateArticleEntries(overlays []*canvas.Rectangle, backgroun
 	animation.Curve = fyne.AnimationLinear
 	v.entryAnimation = animation
 	v.app.Driver().StartAnimation(animation)
+}
+
+func (v *newsView) reduceMotion() bool {
+	if v.motionReduced != nil {
+		return v.motionReduced()
+	}
+	return shouldReduceMotion()
+}
+
+func articleEntryDuration(animatedArticles int) time.Duration {
+	if animatedArticles <= 0 {
+		return 0
+	}
+	if animatedArticles > articleEntryMaxAnimatedArticles {
+		animatedArticles = articleEntryMaxAnimatedArticles
+	}
+	return articleEntryFadeDuration + time.Duration(animatedArticles-1)*articleEntryStagger
 }
 
 func (v *newsView) stopArticleEntryAnimation() {

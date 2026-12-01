@@ -89,6 +89,32 @@ func TestToolbarButtonDisabledAndLoadingStatesBlockActivation(t *testing.T) {
 	}
 }
 
+func TestToolbarButtonReducedMotionKeepsStaticLoadingFeedback(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	button := newToolbarButton(iconForAction(iconRefresh, theme.VariantLight), false, nil, "Atualizar notícias")
+	button.setIconFrames(refreshIconFrames())
+	button.motionReduced = func() bool { return true }
+	button.setLoading(true)
+
+	if !button.loading || button.enabled || !button.Disabled() {
+		t.Fatal("reduced-motion loading should remain active and disable repeated activation")
+	}
+	if button.iconAnimation != nil {
+		t.Fatal("reduced-motion loading should not start a continuous icon animation")
+	}
+	if got, want := button.icon.Resource.Name(), button.iconResource.Name(); got != want {
+		t.Errorf("static loading icon = %q, want the refresh icon %q", got, want)
+	}
+
+	button.setLoading(false)
+	if button.loading || !button.enabled || button.iconAnimation != nil {
+		t.Fatal("ending static loading should restore the enabled button state")
+	}
+}
+
 func TestToolbarButtonTapShowsPressedFeedback(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
