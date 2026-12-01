@@ -11,7 +11,7 @@ func ActivateApp() {}
 func MarkTrayIconTemplate() {}
 
 // StartPopoverPositioner leaves the app's preferred size unchanged without native screen metrics.
-func StartPopoverPositioner(fyne.Window, func(fyne.Size)) {}
+func StartPopoverPositioner(fyne.Window, func(fyne.Size), func()) {}
 
 // ResolveSemanticPalette reports that native semantic colors are unavailable.
 func ResolveSemanticPalette(bool) (SemanticPalette, bool) { return SemanticPalette{}, false }

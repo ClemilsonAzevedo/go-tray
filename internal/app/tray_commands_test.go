@@ -5,9 +5,23 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/container"
 	fyneTest "fyne.io/fyne/v2/test"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/ui"
 )
+
+func TestHidePopoverResetsStateBeforeHidingWindow(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	window := fyneTest.NewTempWindow(t, container.NewVBox())
+	window.Show()
+
+	resetCalled := false
+	hidePopover(window, func() { resetCalled = true })
+	if !resetCalled {
+		t.Error("transient state reset callback should run when hiding the window")
+	}
+}
 
 func TestTrayMenuExposesNewsCommandsAndQuit(t *testing.T) {
 	app := fyneTest.NewApp()

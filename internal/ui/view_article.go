@@ -52,9 +52,17 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 	tappable := newTappable(
 		content,
 		background,
-		func() { open(article.Link) },
+		func() {
+			if setArticleRead(article.Link, true) {
+				state.updateReadState(true)
+			}
+			if open != nil {
+				open(article.Link)
+			}
+		},
 		articleAccessibilityLabel(article, state.read),
 	)
+	tappable.onHoverChange = state.setHovered
 	state.onReadStateChanged = func(read bool) {
 		tappable.setAccessibilityLabel(articleAccessibilityLabel(article, read))
 	}
@@ -102,16 +110,20 @@ type articleRowState struct {
 	width              float32
 	scale              float32
 	read               bool
+	renderedRead       bool
+	hovered            bool
+	externalLinkIcon   *canvas.Image
 	onReadStateChanged func(bool)
 }
 
 func (s *articleRowState) rebuild(rowWidth float32) {
 	scale := currentTypographyScale()
-	if rowWidth <= 0 || (rowWidth == s.width && scale == s.scale) {
+	if rowWidth <= 0 || (rowWidth == s.width && scale == s.scale && s.read == s.renderedRead) {
 		return
 	}
 	s.width = rowWidth
 	s.scale = scale
+	s.renderedRead = s.read
 
 	textWidth := max(float32(1), rowWidth-2*articleRowHorizontalPadding)
 	updated := metadataTextForVariant(
@@ -120,10 +132,11 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		articleMetadataSecondaryColorName,
 		s.variant,
 	)
-	s.readStatus = canvas.NewText(
-		articleReadStateLabel(s.read),
-		systemColorForVariant(articleMetadataSecondaryColorName, s.variant),
-	)
+	if s.readStatus == nil {
+		s.readStatus = canvas.NewText("", systemColorForVariant(articleMetadataSecondaryColorName, s.variant))
+	}
+	s.readStatus.Text = articleReadStateLabel(s.read)
+	s.readStatus.Color = systemColorForVariant(articleMetadataSecondaryColorName, s.variant)
 	applyTypography(s.readStatus, typographyMetadata)
 	sourceWidth := max(
 		float32(1),
@@ -136,9 +149,15 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		systemColorForVariant(articleMetadataSecondaryColorName, s.variant),
 		typographyMetadata.style,
 	)
-	s.indicator = canvas.NewCircle(systemColorForVariant(articleAccentColorName, s.variant))
+	if s.indicator == nil {
+		s.indicator = canvas.NewCircle(systemColorForVariant(articleAccentColorName, s.variant))
+	} else {
+		s.indicator.FillColor = systemColorForVariant(articleAccentColorName, s.variant)
+	}
 	if s.read {
 		s.indicator.Hide()
+	} else {
+		s.indicator.Show()
 	}
 	dot := container.NewCenter(
 		container.NewGridWrap(
@@ -156,11 +175,20 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		systemColorForVariant(theme.ColorNameForeground, s.variant),
 		typographyArticleTitle.style,
 	)
-	externalLinkIcon := canvas.NewImageFromResource(iconForAction(iconExternalLink, s.variant))
-	externalLinkIcon.FillMode = canvas.ImageFillContain
+	if s.externalLinkIcon == nil {
+		s.externalLinkIcon = canvas.NewImageFromResource(iconForAction(iconExternalLink, s.variant))
+	} else {
+		s.externalLinkIcon.Resource = iconForAction(iconExternalLink, s.variant)
+	}
+	s.externalLinkIcon.FillMode = canvas.ImageFillContain
+	if s.hovered {
+		s.externalLinkIcon.Show()
+	} else {
+		s.externalLinkIcon.Hide()
+	}
 	externalLinkIndicator := container.NewGridWrap(
 		fyne.NewSize(articleExternalIconSize, articleExternalIconSize),
-		externalLinkIcon,
+		s.externalLinkIcon,
 	)
 	titleRow := container.New(layout.NewCustomPaddedHBoxLayout(articleExternalIconSpacing), title, externalLinkIndicator)
 	bodyObjects := []fyne.CanvasObject{header, titleRow}
@@ -182,16 +210,13 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 
 func (s *articleRowState) updateReadState(read bool) {
 	s.read = read
-	if s.indicator == nil {
-		if s.onReadStateChanged != nil {
-			s.onReadStateChanged(read)
+	s.rebuild(s.width)
+	if s.indicator != nil {
+		if read {
+			s.indicator.Hide()
+		} else {
+			s.indicator.Show()
 		}
-		return
-	}
-	if read {
-		s.indicator.Hide()
-	} else {
-		s.indicator.Show()
 	}
 	if s.readStatus != nil {
 		s.readStatus.Text = articleReadStateLabel(read)
@@ -199,6 +224,18 @@ func (s *articleRowState) updateReadState(read bool) {
 	}
 	if s.onReadStateChanged != nil {
 		s.onReadStateChanged(read)
+	}
+}
+
+func (s *articleRowState) setHovered(hovered bool) {
+	s.hovered = hovered
+	if s.externalLinkIcon == nil {
+		return
+	}
+	if hovered {
+		s.externalLinkIcon.Show()
+	} else {
+		s.externalLinkIcon.Hide()
 	}
 }
 
@@ -276,14 +313,24 @@ func articleContextMenu(link string, open, copyLink func(string), readChanged ..
 	if !isValidArticleURL(link) || open == nil || copyLink == nil {
 		return nil
 	}
-	openItem := fyne.NewMenuItem("Abrir no navegador", func() { open(link) })
+	var updateReadItem func(bool)
+	openItem := fyne.NewMenuItem(
+		"Abrir no navegador", func() {
+			if setArticleRead(link, true) {
+				updateReadItem(true)
+				if len(readChanged) > 0 && readChanged[0] != nil {
+					readChanged[0](true)
+				}
+			}
+			open(link)
+		},
+	)
 	openItem.Icon = iconForAction(iconExternalLink, currentThemeVariant())
 	openItem.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyReturn}
 	copyItem := fyne.NewMenuItem("Copiar link", func() { copyLink(link) })
 	copyItem.Icon = iconForAction(iconCopyLink, currentThemeVariant())
 	copyItem.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierShortcutDefault}
 	readItem := fyne.NewMenuItem("", nil)
-	var updateReadItem func(bool)
 	updateReadItem = func(isRead bool) {
 		readItem.Icon = iconForAction(iconReadState, currentThemeVariant())
 		if isRead {

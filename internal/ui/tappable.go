@@ -135,6 +135,16 @@ func (t *tappable) setFocused(focused bool) {
 	t.refreshInteractionState()
 }
 
+func (t *tappable) resetInteractionState() {
+	if t.pressTimer != nil {
+		t.pressTimer.Stop()
+		t.pressTimer = nil
+	}
+	t.pressed = false
+	t.setHovered(false)
+	t.setFocused(false)
+}
+
 func (t *tappable) setRestColors(fill, stroke color.Color) {
 	t.restColor = fill
 	t.restStrokeColor = stroke

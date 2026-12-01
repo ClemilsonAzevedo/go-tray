@@ -76,7 +76,7 @@ var (
 	icExternal = smallSVGIcon(
 		"external",
 		"#85858D",
-		`<path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>`,
+		`<path d="M7 17 17 7"/><path d="M7 7h10v10"/>`,
 	)
 	icCopy = smallSVGIcon(
 		"copy",

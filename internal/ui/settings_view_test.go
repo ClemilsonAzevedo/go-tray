@@ -10,6 +10,7 @@ import (
 	fyneTest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
+	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
 
 func TestSettingsSourceRowsOnlyOfferRemoveAction(t *testing.T) {
@@ -165,6 +166,66 @@ func TestSettingsErrorStatusUsesSemanticErrorImportance(t *testing.T) {
 	}
 	if view.status.SizeName != typographyState.sizeName || view.status.TextStyle != typographyState.style {
 		t.Errorf("settings status typography = size %q, style %+v; want size %q, style %+v", view.status.SizeName, view.status.TextStyle, typographyState.sizeName, typographyState.style)
+	}
+}
+
+func TestSourcesViewResetClearsTransientFormStateAndPreservesPreferences(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	const existingSource = "https://example.com/kept.xml"
+	app.Preferences().SetStringList(sourcesKey, []string{existingSource})
+	app.Preferences().SetBool(largerTextPreference, true)
+	snapshot := articleSnapshot{Articles: []news.Article{{Title: "Saved article"}}, Total: 1}
+	if err := saveArticleSnapshot(app.Preferences(), snapshot); err != nil {
+		t.Fatalf("save article snapshot: %v", err)
+	}
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	view.showAddForm()
+	view.entry.SetText("https://example.com/draft.xml")
+	view.setStatus("Feed inválido")
+	view.resetTransientState()
+
+	if !view.addForm.Hidden || view.addButton.Hidden {
+		t.Error("reset should close the add-feed form and show its action")
+	}
+	if view.entry.Text != "" || view.status.Text != "" || !view.status.Hidden {
+		t.Errorf("reset left form text or status behind: entry=%q status=%q hidden=%v", view.entry.Text, view.status.Text, view.status.Hidden)
+	}
+	if got := loadSources(app); len(got) != 1 || got[0] != existingSource {
+		t.Errorf("saved sources after reset = %v, want the existing source", got)
+	}
+	if !largerTextEnabled(app) {
+		t.Error("reset should preserve the accessibility text-size preference")
+	}
+	if got := loadArticleSnapshot(app.Preferences()); !sameArticles(got.Articles, snapshot.Articles) || got.Total != snapshot.Total {
+		t.Errorf("saved article snapshot after reset = %+v, want %+v", got, snapshot)
+	}
+}
+
+func TestSourcesViewResetDoesNotCancelFeedValidation(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	const pendingSource = "https://example.com/pending.xml"
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	view.showAddForm()
+	view.entry.SetText(pendingSource)
+	view.setBusy(true)
+	view.resetTransientState()
+
+	if !view.busy {
+		t.Fatal("reset should leave the in-flight validation running")
+	}
+	view.finishAddingSource(pendingSource, nil)
+	if got := loadSources(app); len(got) != 1 || got[0] != pendingSource {
+		t.Fatalf("validated source after reset = %v, want %q", got, pendingSource)
+	}
+	if !view.addForm.Hidden {
+		t.Error("completed validation should not reopen the add-feed form after reset")
 	}
 }
 

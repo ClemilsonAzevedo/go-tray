@@ -59,6 +59,19 @@ func (n *pageNavigator) navigate(next fyne.CanvasObject, forward bool) {
 	n.animation.Start()
 }
 
+func (n *pageNavigator) reset(initial fyne.CanvasObject) {
+	if n.animation != nil {
+		n.animation.Stop()
+		n.animation = nil
+	}
+	n.current = initial
+	n.layout.progress = 0
+	n.layout.forward = false
+	n.transitioning = false
+	n.content.Objects = []fyne.CanvasObject{initial}
+	n.content.Refresh()
+}
+
 type pageTransitionLayout struct {
 	progress float32
 	forward  bool

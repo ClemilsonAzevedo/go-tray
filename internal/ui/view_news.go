@@ -33,6 +33,7 @@ type newsView struct {
 	refreshButton     *toolbarButton
 	refreshAction     func()
 	openSettings      func()
+	navigator         *pageNavigator
 	rendered          []news.Article
 	renderedIsError   bool
 	message           string
@@ -160,6 +161,7 @@ func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands)
 	view.settingsView.onTextSizeChanged = view.refreshTypography
 	settingsContent = view.settingsView.content(func() { navigator.navigate(view.content, false) }, a.Quit)
 	navigator = newPageNavigator(view.content)
+	view.navigator = navigator
 	observeTheme(
 		a, func(variant fyne.ThemeVariant) {
 			view.refreshTheme(variant)
@@ -170,9 +172,34 @@ func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands)
 	view.refresh()
 	view.startPolling()
 	return navigator.content, Commands{
-		Refresh:            view.refreshAction,
-		OpenSettings:       view.openSettings,
-		CopyHoveredArticle: view.copyHoveredArticle,
+		Refresh:             view.refreshAction,
+		OpenSettings:        view.openSettings,
+		CopyHoveredArticle:  view.copyHoveredArticle,
+		ResetTransientState: view.resetTransientState,
+	}
+}
+
+func (v *newsView) resetTransientState() {
+	v.stopArticleEntryAnimation()
+	v.clearCopyFeedback()
+	if v.app != nil {
+		canvasObject := fyne.CanvasObject(v.content)
+		if v.navigator != nil {
+			canvasObject = v.navigator.content
+		}
+		if canvas := v.app.Driver().CanvasForObject(canvasObject); canvas != nil {
+			canvas.Unfocus()
+		}
+	}
+	for _, row := range v.articleRows {
+		row.resetInteractionState()
+	}
+	v.hoveredArticle = nil
+	if v.settingsView != nil {
+		v.settingsView.resetTransientState()
+	}
+	if v.navigator != nil {
+		v.navigator.reset(v.content)
 	}
 }
 
