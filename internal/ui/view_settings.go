@@ -1,10 +1,7 @@
 package ui
 
 import (
-	"context"
 	"image/color"
-	"slices"
-	"strings"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -63,25 +60,30 @@ func newSettingsAction(label string, icon fyne.Resource, labelColor fyne.ThemeCo
 	if icon != nil {
 		action.icon = canvas.NewImageFromResource(icon)
 		action.icon.FillMode = canvas.ImageFillContain
-		objects = append(objects, container.NewGridWrap(fyne.NewSize(settingsActionIconSize, settingsActionIconSize), action.icon))
+		objects = append(
+			objects,
+			container.NewGridWrap(fyne.NewSize(settingsActionIconSize, settingsActionIconSize), action.icon),
+		)
 	}
 	objects = append(objects, text, layout.NewSpacer())
 	row := container.New(layout.NewCustomPaddedHBoxLayout(8), objects...)
-	row = container.New(layout.NewCustomPaddedLayout(
-		settingsActionVerticalPadding,
-		settingsActionVerticalPadding,
-		settingsActionHorizontalPadding,
-		settingsActionHorizontalPadding,
-	), row)
+	row = container.New(
+		layout.NewCustomPaddedLayout(
+			settingsActionVerticalPadding,
+			settingsActionVerticalPadding,
+			settingsActionHorizontalPadding,
+			settingsActionHorizontalPadding,
+		), row,
+	)
 	content := container.NewStack(background, row)
 	action.tappable = newTappable(content, background, onTap, label)
 	return action
 }
 
 func settingsExitHoverColor() color.Color {
-	color := color.NRGBAModel.Convert(systemColor(theme.ColorNameError)).(color.NRGBA)
-	color.A = settingsExitHoverAlpha
-	return color
+	fill := color.NRGBAModel.Convert(systemColor(theme.ColorNameError)).(color.NRGBA)
+	fill.A = settingsExitHoverAlpha
+	return fill
 }
 
 func (a *settingsAction) setIcon(icon fyne.Resource) {
@@ -118,13 +120,24 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 	variant := app.Settings().ThemeVariant()
 	view.entry.SetPlaceHolder("https://site.com/feed.xml")
 	view.status.Hide()
-	view.addButton = newSettingsAction("Adicionar feed", iconForAction(iconAddFeed, variant), theme.ColorNameForeground, view.showAddForm)
-	view.textSizeButton = newSettingsAction("Aumentar texto", nil, theme.ColorNameForeground, func() {
-		view.setLargerText(!largerTextEnabled(view.app))
-	})
+	view.addButton = newSettingsAction(
+		"Adicionar feed",
+		iconForAction(iconAddFeed, variant),
+		theme.ColorNameForeground,
+		view.showAddForm,
+	)
+	view.textSizeButton = newSettingsAction(
+		"Aumentar texto", nil, theme.ColorNameForeground, func() {
+			view.setLargerText(!largerTextEnabled(view.app))
+		},
+	)
 	view.updateTextSizeControls(largerTextEnabled(app))
 	view.submitButton = newNamedIconButton("Adicionar fonte", iconForAction(iconAddFeed, variant), view.addSource)
-	view.cancelButton = newNamedIconButton("Cancelar adição de fonte", iconForAction(iconClose, variant), view.hideAddForm)
+	view.cancelButton = newNamedIconButton(
+		"Cancelar adição de fonte",
+		iconForAction(iconClose, variant),
+		view.hideAddForm,
+	)
 	view.submitButton.Disable()
 	view.addForm = container.NewVBox(
 		container.NewBorder(nil, nil, nil, container.NewHBox(view.cancelButton, view.submitButton), view.entry),
@@ -142,7 +155,10 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	applyTypography(v.title, typographyScreenTitle)
 	v.heading = canvas.NewText("FONTES", systemColorForVariant(articleMetadataSecondaryColorName, variant))
 	applyTypography(v.heading, typographyMetadata)
-	v.accessibilityHeading = canvas.NewText("ACESSIBILIDADE", systemColorForVariant(articleMetadataSecondaryColorName, variant))
+	v.accessibilityHeading = canvas.NewText(
+		"ACESSIBILIDADE",
+		systemColorForVariant(articleMetadataSecondaryColorName, variant),
+	)
 	applyTypography(v.accessibilityHeading, typographyMetadata)
 
 	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, onBack, "Voltar às notícias")
@@ -152,7 +168,8 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	)
 
 	sourcesSection := container.New(layout.NewCustomPaddedVBoxLayout(8), v.heading, v.rows)
-	textSection := container.New(layout.NewCustomPaddedVBoxLayout(8),
+	textSection := container.New(
+		layout.NewCustomPaddedVBoxLayout(8),
 		v.accessibilityHeading,
 		container.NewBorder(nil, nil, nil, v.textSizeButton, v.textSizeStatus),
 	)
@@ -288,149 +305,5 @@ func refreshApplicationCanvases(app fyne.App) {
 		if window.Canvas() != nil {
 			window.Canvas().Refresh(window.Content())
 		}
-	}
-}
-
-func (v *sourcesView) rebuildSources() {
-	v.rebuildSourcesForVariant(v.app.Settings().ThemeVariant())
-}
-
-func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
-	v.rows.Objects = nil
-	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
-	sources := loadSources(v.app)
-	if len(sources) == 0 {
-		v.rows.Add(container.NewPadded(labelWithTypography("Nenhuma fonte cadastrada.", fyne.TextAlignLeading, typographyState)))
-	}
-	for _, source := range sources {
-		label := labelWithTypography(source, fyne.TextAlignLeading, typographyState)
-		label.Truncation = fyne.TextTruncateEllipsis
-		removeButton := newToolbarButton(iconForAction(iconDelete, variant), true, func() { v.removeSource(source) }, "Remover fonte")
-		actions := container.NewHBox(removeButton)
-		rowContent := container.New(
-			layout.NewCustomPaddedLayout(8, 8, 10, 10),
-			container.NewBorder(nil, nil, nil, actions, label),
-		)
-		divider := canvas.NewRectangle(borderColor)
-		divider.SetMinSize(fyne.NewSize(0, 1))
-		v.rows.Add(container.NewVBox(rowContent, divider))
-	}
-	v.rows.Add(container.NewVBox(v.addButton, v.addForm))
-	v.rows.Refresh()
-}
-func (v *sourcesView) removeSource(source string) {
-	sources := loadSources(v.app)
-	index := slices.Index(sources, source)
-	if index < 0 {
-		return
-	}
-	sources = slices.Delete(sources, index, index+1)
-	v.app.Preferences().SetStringList(sourcesKey, sources)
-	v.rebuildSources()
-	v.notifyChange()
-}
-
-func (v *sourcesView) showAddForm() {
-	v.addButton.Hide()
-	v.addForm.Show()
-	v.entry.SetText("")
-	v.setStatus("")
-	v.entry.Refresh()
-	v.addForm.Refresh()
-}
-
-func (v *sourcesView) hideAddForm() {
-	if v.busy {
-		return
-	}
-	v.addForm.Hide()
-	v.addButton.Show()
-	v.setStatus("")
-}
-
-func (v *sourcesView) addSource() {
-	if v.busy {
-		return
-	}
-
-	source, err := news.NormalizeSourceURL(v.entry.Text)
-	if err != nil {
-		v.setStatus(err.Error())
-		return
-	}
-	if slices.Contains(loadSources(v.app), source) {
-		v.setStatus("Essa fonte já foi adicionada.")
-		return
-	}
-
-	v.entry.SetText(source)
-	v.setBusy(true)
-	v.setStatus("")
-	go func() {
-		err := v.client.ValidateFeed(context.Background(), source)
-		fyne.Do(func() { v.finishAddingSource(source, err) })
-	}()
-}
-
-func (v *sourcesView) finishAddingSource(source string, err error) {
-	v.setBusy(false)
-	if err != nil {
-		v.setStatus(err.Error())
-		return
-	}
-
-	sources := loadSources(v.app)
-	if slices.Contains(sources, source) {
-		v.setStatus("Essa fonte já foi adicionada.")
-		return
-	}
-	v.app.Preferences().SetStringList(sourcesKey, append(sources, source))
-	v.entry.SetText("")
-	v.setStatus("")
-	v.hideAddForm()
-	v.rebuildSources()
-	v.notifyChange()
-}
-
-func (v *sourcesView) handleEntryChange(value string) {
-	v.setStatus("")
-	if v.busy || strings.TrimSpace(value) == "" {
-		v.submitButton.Disable()
-		return
-	}
-	v.submitButton.Enable()
-}
-
-func (v *sourcesView) setBusy(busy bool) {
-	v.busy = busy
-	if busy {
-		v.entry.Disable()
-		v.submitButton.Disable()
-		v.cancelButton.Disable()
-		v.submitButton.SetText("Verificando…")
-		return
-	}
-
-	v.entry.Enable()
-	v.cancelButton.Enable()
-	v.submitButton.SetText("")
-	v.handleEntryChange(v.entry.Text)
-}
-
-func (v *sourcesView) setStatus(message string) {
-	if message != "" {
-		v.status.Importance = widget.DangerImportance
-	}
-	v.status.SetText(message)
-	if message == "" {
-		v.status.Hide()
-		return
-	}
-	v.status.Show()
-}
-
-func (v *sourcesView) notifyChange() {
-	if v.onChange != nil {
-		v.onChange()
 	}
 }
