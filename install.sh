@@ -127,6 +127,12 @@ printf '%s───────────────────────�
 
 step '[1/5] Verificando instalação e pré-requisitos'
 
+report_installation "$SYSTEM_APP"
+report_installation "$USER_APP"
+if [[ -e "$SYSTEM_APP" || -L "$SYSTEM_APP" || -e "$USER_APP" || -L "$USER_APP" ]]; then
+  printf '  A versão existente será mantida até a nova instalação estar pronta.\n'
+fi
+
 XCODE_TOOLS_READY=0
 if command -v xcode-select >/dev/null 2>&1 && xcode-select -p >/dev/null 2>&1; then
   if command -v xcrun >/dev/null 2>&1 && xcrun --find clang >/dev/null 2>&1; then
@@ -186,8 +192,6 @@ if [[ "$MISSING_PREREQUISITES" -ne 0 ]]; then
   exit 1
 fi
 
-report_installation "$SYSTEM_APP"
-report_installation "$USER_APP"
 printf '  Go: %s\n' "$GO_VERSION_OUTPUT"
 printf '  Arquitetura: %s\n' "$(uname -m)"
 
@@ -210,8 +214,17 @@ trap 'exit 130' INT
 trap 'exit 143' TERM
 
 step '[2/5] Obtendo o código-fonte'
-run_with_spinner 'Clonando o repositório (branch main)...' env GIT_TERMINAL_PROMPT=0 git clone --progress --branch main "$REPO_URL" "$WORK_DIR/source" || fail 'Não foi possível clonar o repositório.'
 SOURCE_DIR="$WORK_DIR/source"
+ARCHIVE_FILE="$WORK_DIR/source.tar.gz"
+if run_with_spinner 'Clonando o repositório (branch main)...' env GIT_TERMINAL_PROMPT=0 git clone --depth 1 --progress --branch main "$REPO_URL" "$SOURCE_DIR"; then
+  :
+else
+  printf '  A clonagem falhou; tentando baixar o código-fonte como arquivo.\n'
+  rm -rf "$SOURCE_DIR"
+  run_with_spinner 'Baixando o arquivo-fonte do GitHub...' curl --fail --location --silent --show-error --retry 2 --retry-delay 2 --connect-timeout 15 --max-time 120 --output "$ARCHIVE_FILE" 'https://codeload.github.com/ClemilsonAzevedo/go-tray/tar.gz/refs/heads/main' || fail 'Não foi possível obter o código-fonte. Verifique a conexão e o DNS; a instalação anterior foi mantida.'
+  mkdir -p "$SOURCE_DIR"
+  run_with_spinner 'Extraindo o código-fonte...' tar -xzf "$ARCHIVE_FILE" --strip-components=1 -C "$SOURCE_DIR" || fail 'Não foi possível extrair o arquivo-fonte; a instalação anterior foi mantida.'
+fi
 APP_CONFIG="$SOURCE_DIR/cmd/look-news/FyneApp.toml"
 [[ -f "$APP_CONFIG" ]] || fail 'A configuração do app não foi encontrada no repositório clonado.'
 SOURCE_VERSION=$(awk -F '"' '/^[[:space:]]*Version[[:space:]]*=/ { print $2; exit }' "$APP_CONFIG")

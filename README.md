@@ -30,7 +30,7 @@ Execute este comando no Terminal. O instalador verifica os pré-requisitos antes
 curl -fsSL https://raw.githubusercontent.com/ClemilsonAzevedo/go-tray/main/install.sh | bash
 ```
 
-São necessários Git, Go `1.26.0` ou posterior e as ferramentas de linha de comando do Xcode com o compilador Clang. Se faltar algum requisito, o instalador informa como obtê-lo e encerra sem alterar o app instalado. Com os requisitos atendidos, compila e abre o app, instalando-o em `/Applications` ou em `~/Applications` se a pasta do sistema não puder ser gravada. Não é necessária uma conta de desenvolvedor Apple.
+São necessários Git, Go `1.26.0` ou posterior e as ferramentas de linha de comando do Xcode com o compilador Clang. Se faltar algum requisito, o instalador informa como obtê-lo e encerra sem alterar o app instalado. Se o clone do Git falhar, ele tenta baixar o código-fonte como arquivo; se a conexão ou o DNS também impedirem esse acesso, a instalação termina sem remover a versão existente. Com os requisitos atendidos, compila e abre o app, instalando-o em `/Applications` ou em `~/Applications` se a pasta do sistema não puder ser gravada. Uma versão anterior só é substituída depois que a nova compilação está pronta. Não é necessária uma conta de desenvolvedor Apple.
 
 ### Instalação manual
 
