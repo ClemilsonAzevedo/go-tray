@@ -42,7 +42,13 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 		if rowTappable := articleTappable(row); rowTappable != nil {
 			index := len(rows)
 			rowTappable.onNavigate = func(key fyne.KeyName) { v.focusAdjacentArticle(index, key) }
-			rowTappable.onHoverChange = func(hovered bool) { v.setHoveredArticle(rowTappable, hovered) }
+			onHoverChange := rowTappable.onHoverChange
+			rowTappable.onHoverChange = func(hovered bool) {
+				if onHoverChange != nil {
+					onHoverChange(hovered)
+				}
+				v.setHoveredArticle(rowTappable, hovered)
+			}
 			rows = append(rows, rowTappable)
 		}
 		if v.app != nil && index < len(entryAnimationFlags) && entryAnimationFlags[index] {
@@ -97,10 +103,16 @@ func (v *newsView) refreshTypography() {
 }
 
 func (v *newsView) copyHoveredArticle() {
-	if v.hoveredArticle == nil || !v.hoveredArticle.hovered || v.hoveredArticle.onCopy == nil {
+	if v.hoveredArticle != nil && v.hoveredArticle.hovered && v.hoveredArticle.onCopy != nil {
+		v.hoveredArticle.onCopy()
 		return
 	}
-	v.hoveredArticle.onCopy()
+	for _, row := range v.articleRows {
+		if row.focused && row.onCopy != nil {
+			row.onCopy()
+			return
+		}
+	}
 }
 
 func (v *newsView) focusAdjacentArticle(index int, key fyne.KeyName) {
@@ -169,6 +181,19 @@ func (v *newsView) cancelCopyFeedback() {
 		v.copyFeedbackTimer = nil
 	}
 	v.copyFeedbackID++
+}
+
+func (v *newsView) clearCopyFeedback() {
+	if v.copyFeedbackTimer == nil {
+		return
+	}
+	v.cancelCopyFeedback()
+	if v.updated == nil {
+		return
+	}
+	v.updated.Text = v.copyPreviousText
+	v.updated.Color = v.copyPreviousColor
+	v.updated.Refresh()
 }
 
 func isNewArticle(article news.Article, existing []news.Article) bool {

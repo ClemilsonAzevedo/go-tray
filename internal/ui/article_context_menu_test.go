@@ -54,11 +54,17 @@ func TestArticleContextMenuOpensAndCopiesValidatedLink(t *testing.T) {
 	if copied != link {
 		t.Errorf("copied link = %q, want %q", copied, link)
 	}
-	menu.Items[3].Action()
+	if !articleIsRead(link) {
+		t.Fatal("opening an article should mark it as read")
+	}
 	if got, want := menu.Items[3].Label, "Marcar como não lida"; got != want {
+		t.Fatalf("read action after opening article = %q, want %q", got, want)
+	}
+	menu.Items[3].Action()
+	if got, want := menu.Items[3].Label, "Marcar como lida"; got != want {
 		t.Errorf("read action after marking article = %q, want %q", got, want)
 	}
-	if got := articleContextMenu(link, func(string) {}, func(string) {}).Items[3].Label; got != "Marcar como não lida" {
+	if got := articleContextMenu(link, func(string) {}, func(string) {}).Items[3].Label; got != "Marcar como lida" {
 		t.Errorf("read state was not retained when reopening the menu: %q", got)
 	}
 
@@ -120,6 +126,11 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	if state == nil || state.readStatus.Text != "Não lida" {
 		t.Fatalf("unread article should show a textual read state, got %#v", state)
 	}
+	sourceWidth := func() float32 {
+		header := state.body.Objects[0].(*fyne.Container)
+		return header.Objects[0].MinSize().Width
+	}
+	unreadSourceWidth := sourceWidth()
 	if !strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
 		t.Fatalf("unread article accessible name = %q, want unread state", item.AccessibilityLabel())
 	}
@@ -132,6 +143,9 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	}
 	if got, want := state.readStatus.Text, "Lida"; got != want {
 		t.Errorf("visible read state = %q, want %q", got, want)
+	}
+	if got := sourceWidth(); got <= unreadSourceWidth {
+		t.Errorf("source width after marking article read = %v, want more than unread width %v", got, unreadSourceWidth)
 	}
 	if !strings.Contains(item.AccessibilityLabel(), "Estado: lida") || strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
 		t.Errorf("read article accessible name = %q, want updated read state", item.AccessibilityLabel())
@@ -150,6 +164,14 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	}
 	if got, want := state.readStatus.Text, "Não lida"; got != want {
 		t.Errorf("visible unread state = %q, want %q", got, want)
+	}
+	if got := sourceWidth(); got != unreadSourceWidth {
+		t.Errorf("source width after marking article unread = %v, want original width %v", got, unreadSourceWidth)
+	}
+	header := state.body.Objects[0].(*fyne.Container)
+	availableWidth := state.width - 2*articleRowHorizontalPadding
+	if got := header.MinSize().Width; got > availableWidth {
+		t.Errorf("unread article header width = %v, want at most %v", got, availableWidth)
 	}
 }
 
@@ -208,6 +230,9 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 	if opened != link {
 		t.Errorf("primary tap opened %q, want %q", opened, link)
 	}
+	if !articleIsRead(link) {
+		t.Error("opening an article by primary tap should mark it as read")
+	}
 	item.contextMenu.Items[0].Action()
 	item.contextMenu.Items[1].Action()
 	if got := app.Clipboard().Content(); got != link {
@@ -218,6 +243,18 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 	}
 	if got := row.MinSize().Height; got != rowHeight {
 		t.Errorf("row height after context actions = %v, want unchanged height %v", got, rowHeight)
+	}
+}
+
+func TestOpeningArticleFromContextMenuMarksItRead(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	const link = "https://example.com/opened-from-menu"
+	menu := articleContextMenu(link, func(string) {}, func(string) {})
+	menu.Items[0].Action()
+	if !articleIsRead(link) {
+		t.Fatal("opening an article from its context menu should mark it as read")
 	}
 }
 

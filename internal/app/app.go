@@ -37,7 +37,7 @@ func Run() {
 	w.Canvas().SetOnTypedKey(
 		func(e *fyne.KeyEvent) {
 			if e.Name == fyne.KeyEscape {
-				w.Hide()
+				hidePopover(w, commands.ResetTransientState)
 			}
 		},
 	)
@@ -48,12 +48,23 @@ func Run() {
 		func() {
 			w.Show()
 			w.Hide()
-			native.StartPopoverPositioner(w, func(available fyne.Size) {
-				w.Resize(popoverSizeWithin(ui.PreferredPopoverSize(), available))
-			})
+			native.StartPopoverPositioner(
+				w,
+				func(available fyne.Size) {
+					w.Resize(popoverSizeWithin(ui.PreferredPopoverSize(), available))
+				},
+				commands.ResetTransientState,
+			)
 		},
 	)
 	a.Run()
+}
+
+func hidePopover(w fyne.Window, resetTransientState func()) {
+	if resetTransientState != nil {
+		resetTransientState()
+	}
+	w.Hide()
 }
 
 type shortcutBinding struct {

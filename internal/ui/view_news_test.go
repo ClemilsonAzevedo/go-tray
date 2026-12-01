@@ -606,6 +606,32 @@ func TestNewsCopyHoveredArticleShowsFeedbackAndClearsOnMouseOut(t *testing.T) {
 	view.cancelCopyFeedback()
 }
 
+func TestNewsCopyFocusedArticleShowsFeedback(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	const link = "https://example.com/focused"
+	view := &newsView{
+		app:     app,
+		list:    container.NewVBox(),
+		updated: canvas.NewText("atualizado agora", color.Black),
+	}
+	view.showArticlesForVariant([]news.Article{{Link: link, Title: "Focused story"}}, theme.VariantLight)
+	app.Clipboard().SetContent("unchanged")
+
+	row := view.articleRows[0]
+	row.FocusGained()
+	view.copyHoveredArticle()
+	if got := app.Clipboard().Content(); got != link {
+		t.Errorf("copied focused article link = %q, want %q", got, link)
+	}
+	if got, want := view.updated.Text, "Link copiado"; got != want {
+		t.Errorf("copy status for focused article = %q, want %q", got, want)
+	}
+	view.cancelCopyFeedback()
+}
+
 func TestArticleRowsNavigateWithArrowKeys(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())

@@ -39,7 +39,7 @@ var actionIcons = map[iconAction]iconDefinition{
 	iconRefresh:      {symbol: "arrow.clockwise", fallback: icRefresh, color: articleMetadataSecondaryColorName},
 	iconAddFeed:      {symbol: "plus", fallback: icAdd, color: theme.ColorNamePrimary},
 	iconSettings:     {symbol: "gearshape", fallback: icSettings, color: articleMetadataSecondaryColorName},
-	iconExternalLink: {symbol: "arrow.up.right.square", fallback: icExternal, color: articleMetadataSecondaryColorName},
+	iconExternalLink: {symbol: "arrow.up.right", fallback: icExternal, color: articleMetadataSecondaryColorName},
 	iconCopyLink:     {symbol: "doc.on.doc", fallback: icCopy, color: articleMetadataSecondaryColorName},
 	iconReadState:    {symbol: "checkmark.circle", fallback: icRead, color: articleMetadataSecondaryColorName},
 	iconBack:         {symbol: "chevron.left", fallback: icBack, color: articleMetadataSecondaryColorName},

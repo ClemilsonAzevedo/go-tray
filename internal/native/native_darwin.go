@@ -398,7 +398,7 @@ const (
 	popoverOpenPollInterval = 40 * time.Millisecond
 )
 
-func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size)) {
+func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()) {
 	nw, ok := w.(driver.NativeWindow)
 	if !ok {
 		return
@@ -431,6 +431,9 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size)) {
 								// toggle do tray tentou mostrar de novo: trata como "fechar".
 								if time.Since(blurHiddenAt) < toggleGrace {
 									w.Hide()
+									if onHide != nil {
+										onHide()
+									}
 									wasVisible = false
 									visibleNow = false
 									return
@@ -444,6 +447,9 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size)) {
 
 							if visible && time.Since(shownAt) > focusGrace && !nativeFocused(ctx) {
 								w.Hide()
+								if onHide != nil {
+									onHide()
+								}
 								blurHiddenAt = time.Now()
 								visible = false
 							}

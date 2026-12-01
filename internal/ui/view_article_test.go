@@ -356,6 +356,9 @@ func TestArticleRowShowsExternalLinkIndicatorAndKeepsRowClickable(t *testing.T) 
 	if icon == nil {
 		t.Fatal("article row should show a visual indicator for opening the external link")
 	}
+	if icon.Visible() {
+		t.Fatal("external-link icon should be hidden until the row is hovered")
+	}
 	if got, symbol, fallback := icon.Resource.Name(), actionIcons[iconExternalLink].symbol, actionIcons[iconExternalLink].fallback.Name(); got != symbol+".png" && got != fallback {
 		t.Errorf("external link icon = %q, want SF Symbol %q or SVG fallback %q", got, symbol+".png", fallback)
 	}
@@ -364,6 +367,14 @@ func TestArticleRowShowsExternalLinkIndicatorAndKeepsRowClickable(t *testing.T) 
 	item, ok := wrapper.Objects[0].(*tappable)
 	if !ok {
 		t.Fatalf("article content = %#v, want the whole row to remain tappable", wrapper.Objects[0])
+	}
+	item.MouseIn(nil)
+	if !icon.Visible() {
+		t.Fatal("external-link icon should appear while the row is hovered")
+	}
+	item.MouseOut()
+	if icon.Visible() {
+		t.Fatal("external-link icon should be hidden after leaving the row")
 	}
 	item.Tapped(nil)
 	if opened != link {

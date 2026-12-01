@@ -6,7 +6,7 @@
 
 ## Instalação
 
-### Pelo Terminal
+### Pelo Terminal (MACOS)
 
 Execute este comando no Terminal:
 

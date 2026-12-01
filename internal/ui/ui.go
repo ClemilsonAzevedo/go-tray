@@ -16,9 +16,10 @@ const (
 
 // Commands exposes actions available to the app shell.
 type Commands struct {
-	Refresh            func()
-	OpenSettings       func()
-	CopyHoveredArticle func()
+	Refresh             func()
+	OpenSettings        func()
+	CopyHoveredArticle  func()
+	ResetTransientState func()
 }
 
 // Content creates the main news panel and its app-shell commands.

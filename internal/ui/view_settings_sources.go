@@ -85,6 +85,15 @@ func (v *sourcesView) hideAddForm() {
 	v.setStatus("")
 }
 
+func (v *sourcesView) resetTransientState() {
+	v.addForm.Hide()
+	v.addButton.Show()
+	v.entry.SetText("")
+	v.setStatus("")
+	v.addForm.Refresh()
+	v.addButton.Refresh()
+}
+
 func (v *sourcesView) addSource() {
 	if v.busy {
 		return
