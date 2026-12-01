@@ -31,6 +31,7 @@ type toolbarButton struct {
 	loading            bool
 	focused            bool
 	pressed            bool
+	motionReduced      func() bool
 }
 
 func newToolbarButton(icon fyne.Resource, danger bool, onTap func(), actionName ...string) *toolbarButton {
@@ -45,6 +46,7 @@ func newToolbarButton(icon fyne.Resource, danger bool, onTap func(), actionName 
 		accessibilityLabel: label,
 		danger:             danger,
 		enabled:            true,
+		motionReduced:      shouldReduceMotion,
 	}
 	button.icon = canvas.NewImageFromResource(icon)
 	button.icon.FillMode = canvas.ImageFillContain
@@ -199,6 +201,9 @@ func (b *toolbarButton) setLoading(loading bool) {
 		if len(b.iconFrames) == 0 {
 			return
 		}
+		if b.motionReduced != nil && b.motionReduced() {
+			return
+		}
 		b.iconAnimation = &fyne.Animation{
 			Duration:    720 * time.Millisecond,
 			RepeatCount: fyne.AnimationRepeatForever,
@@ -231,6 +236,10 @@ func (b *toolbarButton) setHovered(hovered bool) {
 		b.animation.Stop()
 	}
 	target := buttonStateColor(b.danger, b.enabled, hovered, b.pressed)
+	if b.motionReduced != nil && b.motionReduced() {
+		b.refreshVisualState()
+		return
+	}
 	b.animation = canvas.NewColorRGBAAnimation(
 		b.background.FillColor,
 		target,

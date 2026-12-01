@@ -15,10 +15,41 @@ import (
 
 func TestThemeUsesOpaqueSystemBackground(t *testing.T) {
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
-		got := NewTheme().Color(theme.ColorNameBackground, variant)
-		_, _, _, gotA := got.RGBA()
-		if gotA != 0xffff {
-			t.Errorf("background for variant %v has alpha %04x, want opaque", variant, gotA)
+		for _, name := range []fyne.ThemeColorName{theme.ColorNameBackground, theme.ColorNameInputBackground, theme.ColorNameMenuBackground} {
+			got := NewTheme().Color(name, variant)
+			_, _, _, gotA := got.RGBA()
+			if gotA != 0xffff {
+				t.Errorf("surface %q for variant %v has alpha %04x, want opaque", name, variant, gotA)
+			}
+		}
+	}
+}
+
+func TestThemeTextContrastMeetsAccessibleMinimum(t *testing.T) {
+	nativeTheme := NewTheme().(lookTheme)
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		for name, look := range map[string]lookTheme{
+			"native":   nativeTheme,
+			"fallback": newLookTheme(native.SemanticPalette{}, native.SemanticPalette{}),
+		} {
+			background := look.Color(theme.ColorNameBackground, variant)
+			for _, text := range []struct {
+				name  fyne.ThemeColorName
+				color color.Color
+			}{
+				{theme.ColorNameForeground, look.Color(theme.ColorNameForeground, variant)},
+				{articleSummaryColorName, look.Color(articleSummaryColorName, variant)},
+				{articleMetadataSecondaryColorName, look.Color(articleMetadataSecondaryColorName, variant)},
+				{articleMetadataTertiaryColorName, look.Color(articleMetadataTertiaryColorName, variant)},
+				{statusMetadataColorName, look.Color(statusMetadataColorName, variant)},
+			} {
+				if ratio := contrastRatio(
+					color.NRGBAModel.Convert(text.color).(color.NRGBA),
+					color.NRGBAModel.Convert(background).(color.NRGBA),
+				); ratio < 4.5 {
+					t.Errorf("%s text %q contrast in variant %v = %.2f:1, want at least 4.5:1", name, text.name, variant, ratio)
+				}
+			}
 		}
 	}
 }
@@ -96,9 +127,9 @@ func TestThemeUsesMutedErrorColorForBothVariants(t *testing.T) {
 }
 
 func colorChroma(value color.NRGBA) uint8 {
-	min := min(value.R, value.G, value.B)
-	max := max(value.R, value.G, value.B)
-	return max - min
+	minChannel := min(value.R, value.G, value.B)
+	maxChannel := max(value.R, value.G, value.B)
+	return maxChannel - minChannel
 }
 
 func contrastRatio(first, second color.NRGBA) float64 {
@@ -158,11 +189,11 @@ func TestThemeFallsBackToFyneSemanticColors(t *testing.T) {
 			name fyne.ThemeColorName
 			base fyne.ThemeColorName
 		}{
-			{articleSummaryColorName, theme.ColorNameDisabled},
-			{articleMetadataSecondaryColorName, theme.ColorNameDisabled},
-			{articleMetadataTertiaryColorName, theme.ColorNameDisabled},
+			{articleSummaryColorName, theme.ColorNameForeground},
+			{articleMetadataSecondaryColorName, theme.ColorNameForeground},
+			{articleMetadataTertiaryColorName, theme.ColorNameForeground},
 			{articleSeparatorColorName, theme.ColorNameSeparator},
-			{statusMetadataColorName, theme.ColorNameDisabled},
+			{statusMetadataColorName, theme.ColorNameForeground},
 		} {
 			if got, want := color.NRGBAModel.Convert(look.Color(test.name, variant)).(color.NRGBA), color.NRGBAModel.Convert(theme.DefaultTheme().Color(test.base, variant)).(color.NRGBA); got != want {
 				t.Errorf("fallback color %q for variant %v = %v, want Fyne %q (%v)", test.name, variant, got, test.base, want)

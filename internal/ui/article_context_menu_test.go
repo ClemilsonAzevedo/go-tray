@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"strings"
 	"testing"
 
 	"fyne.io/fyne/v2"
@@ -111,10 +112,17 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	const link = "https://example.com/read-state"
 	row := articleRowForVariant(news.Article{Link: link, Source: "Example", Title: "Story"}, func(string) {}, theme.VariantLight)
 	dot := findArticleReadIndicator(t, row)
+	item := articleTappable(row)
 	if !dot.Visible() {
 		t.Fatal("unread article should show the peach novelty indicator")
 	}
-	item := row.(*fyne.Container).Objects[0].(*tappable)
+	state := articleRowStateFor(row)
+	if state == nil || state.readStatus.Text != "Não lida" {
+		t.Fatalf("unread article should show a textual read state, got %#v", state)
+	}
+	if !strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
+		t.Fatalf("unread article accessible name = %q, want unread state", item.AccessibilityLabel())
+	}
 	item.contextMenu.Items[3].Action()
 	if !articleIsRead(link) {
 		t.Fatal("marking the article as read should persist its local read state")
@@ -122,13 +130,26 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	if dot.Visible() {
 		t.Fatal("marking the article as read should hide its novelty indicator immediately")
 	}
+	if got, want := state.readStatus.Text, "Lida"; got != want {
+		t.Errorf("visible read state = %q, want %q", got, want)
+	}
+	if !strings.Contains(item.AccessibilityLabel(), "Estado: lida") || strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
+		t.Errorf("read article accessible name = %q, want updated read state", item.AccessibilityLabel())
+	}
 	newRow := articleRowForVariant(news.Article{Link: link, Source: "Example", Title: "Story"}, func(string) {}, theme.VariantLight)
 	if findArticleReadIndicator(t, newRow).Visible() {
 		t.Fatal("a rebuilt article row should restore its persisted read state")
 	}
+	newState := articleRowStateFor(newRow)
+	if newState == nil || newState.readStatus.Text != "Lida" {
+		t.Fatalf("rebuilt article should show its persisted read state, got %#v", newState)
+	}
 	item.contextMenu.Items[3].Action()
 	if articleIsRead(link) || !dot.Visible() {
 		t.Fatal("marking the article unread should clear its state and restore the novelty indicator")
+	}
+	if got, want := state.readStatus.Text, "Não lida"; got != want {
+		t.Errorf("visible unread state = %q, want %q", got, want)
 	}
 }
 

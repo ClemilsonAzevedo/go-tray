@@ -49,6 +49,8 @@ const (
 	typographyArticleSummarySizeName fyne.ThemeSizeName = "lookNewsArticleSummary"
 	typographyMetadataSizeName       fyne.ThemeSizeName = "lookNewsTypographyMetadata"
 	typographyStateSizeName          fyne.ThemeSizeName = "lookNewsTypographyState"
+	largerTextPreference                                = "larger-text"
+	largerTextScale                  float32            = 1.2
 )
 
 var (
@@ -144,15 +146,15 @@ func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 	case articleAccentColorName:
 		return brandAccent(v)
 	case articleSummaryColorName:
-		return semanticColor(colors.secondaryForeground, theme.ColorNameDisabled)
+		return semanticColor(colors.secondaryForeground, theme.ColorNameForeground)
 	case articleMetadataSecondaryColorName:
-		return semanticColor(colors.secondaryForeground, theme.ColorNameDisabled)
+		return semanticColor(colors.secondaryForeground, theme.ColorNameForeground)
 	case articleMetadataTertiaryColorName:
-		return semanticColor(colors.tertiaryForeground, theme.ColorNameDisabled)
+		return semanticColor(colors.tertiaryForeground, theme.ColorNameForeground)
 	case articleSeparatorColorName:
 		return semanticColor(colors.separator, theme.ColorNameSeparator)
 	case statusMetadataColorName:
-		return semanticColor(colors.secondaryForeground, theme.ColorNameDisabled)
+		return semanticColor(colors.secondaryForeground, theme.ColorNameForeground)
 	}
 	return theme.DefaultTheme().Color(n, v)
 }
@@ -168,17 +170,17 @@ func (lookTheme) Icon(n fyne.ThemeIconName) fyne.Resource {
 func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	switch n {
 	case typographyScreenTitleSizeName:
-		return typographyScreenTitle.size
+		return typographySize(typographyScreenTitle)
 	case typographyArticleTitleSizeName:
-		return typographyArticleTitle.size
+		return typographySize(typographyArticleTitle)
 	case typographyArticleSummarySizeName:
-		return typographyArticleSummary.size
+		return typographySize(typographyArticleSummary)
 	case typographyMetadataSizeName:
-		return typographyMetadata.size
+		return typographySize(typographyMetadata)
 	case typographyStateSizeName:
-		return typographyState.size
+		return typographySize(typographyState)
 	case theme.SizeNameText:
-		return 14
+		return 14 * currentTypographyScale()
 	case theme.SizeNamePadding:
 		return 6
 	case theme.SizeNameInnerPadding:
@@ -189,6 +191,17 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 		return 8
 	}
 	return theme.DefaultTheme().Size(n)
+}
+
+func currentTypographyScale() float32 {
+	if app := fyne.CurrentApp(); app != nil && app.Preferences().Bool(largerTextPreference) {
+		return largerTextScale
+	}
+	return 1
+}
+
+func typographySize(role typographyRole) float32 {
+	return role.size * currentTypographyScale()
 }
 
 func brandAccent(variant fyne.ThemeVariant) color.Color {

@@ -61,6 +61,15 @@ static int lookNewsResolveSemanticColor(int dark, int role, uint8_t *red, uint8_
   }
 }
 
+static int lookNewsShouldReduceMotion(void) {
+  @autoreleasepool {
+    if (@available(macOS 10.12, *)) {
+      return [[NSWorkspace sharedWorkspace] accessibilityDisplayShouldReduceMotion] ? 1 : 0;
+    }
+    return 0;
+  }
+}
+
 static NSData *lookNewsCreateSymbolPNG(const char *rawName) {
   @autoreleasepool {
     if (@available(macOS 11.0, *)) {
@@ -343,6 +352,9 @@ func ResolveSemanticPalette(dark bool) (SemanticPalette, bool) {
 		palette.Separator != nil || palette.Selection != nil || palette.Success != nil || palette.Warning != nil || palette.Error != nil
 	return palette, available
 }
+
+// ShouldReduceMotion reads the current macOS accessibility motion preference.
+func ShouldReduceMotion() bool { return C.lookNewsShouldReduceMotion() != 0 }
 
 // RenderSymbolPNG rasterizes a configured SF Symbol when AppKit supports it.
 func RenderSymbolPNG(name string) ([]byte, bool) {

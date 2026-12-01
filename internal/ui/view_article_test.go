@@ -4,6 +4,7 @@ import (
 	"image/color"
 	"strings"
 	"testing"
+	"time"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
@@ -11,6 +12,99 @@ import (
 	"fyne.io/fyne/v2/theme"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
+
+func TestArticleAccessibleNameIncludesCompleteMetadataAndSummary(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	summary := "Resumo integral com informação que não aparece na linha truncada: " + strings.Repeat("notícia importante ", 12)
+	article := news.Article{
+		Title:   "<b>Educação &amp; café</b>",
+		Source:  "Jornal &amp; Região",
+		Author:  "Ana <i>Silva</i>",
+		Date:    time.Date(2026, 7, 8, 9, 30, 0, 0, time.FixedZone("BRT", -3*60*60)),
+		Summary: "<p>" + summary + "</p>",
+		Link:    "https://example.com/article",
+	}
+	row := articleRowForVariant(article, func(string) {}, theme.VariantLight)
+	item := articleTappable(row)
+	if item == nil {
+		t.Fatal("article row should expose its tappable element")
+	}
+	if got, want := item.AccessibilityRole(), fyne.AccessibleRoleButton; got != want {
+		t.Errorf("article row accessibility role = %v, want %v", got, want)
+	}
+	accessible, ok := any(item).(fyne.Accessible)
+	if !ok {
+		t.Fatal("article row should implement Fyne accessibility")
+	}
+	for _, want := range []string{
+		"Título: Educação & café",
+		"Fonte: Jornal & Região",
+		"Autor: Ana Silva",
+		"Data: 08/07/2026 09:30",
+		strings.TrimSpace(summary),
+		"Estado: não lida",
+	} {
+		if !strings.Contains(accessible.AccessibilityLabel(), want) {
+			t.Errorf("accessible article name %q does not include %q", accessible.AccessibilityLabel(), want)
+		}
+	}
+	if got, want := accessible.AccessibilityRole(), fyne.AccessibleRoleButton; got != want {
+		t.Errorf("article accessibility role = %q, want %q", got, want)
+	}
+}
+
+func TestArticleAccessibleNameWithNoMetadataContainsActionAndReadState(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	item := articleTappable(articleRowForVariant(news.Article{}, nil, theme.VariantLight))
+	if item == nil {
+		t.Fatal("article row should expose its tappable element")
+	}
+	if got, want := item.AccessibilityLabel(), "Abrir notícia. Estado: não lida"; got != want {
+		t.Errorf("accessible name with empty metadata = %q, want %q", got, want)
+	}
+}
+
+func TestArticleRowReflowsForLargerText(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	row := articleRowForVariant(news.Article{
+		Title:   strings.Repeat("Notícia importante com título longo ", 3),
+		Summary: strings.Repeat("Resumo com informação relevante ", 8),
+	}, func(string) {}, theme.VariantLight)
+	state := articleRowStateFor(row)
+	if state == nil {
+		t.Fatal("article row should expose its layout state")
+	}
+	initialHeight := row.MinSize().Height
+	initialTitleSize := findCanvasTexts(state.body.Objects[1])[0].TextSize
+
+	app.Preferences().SetBool(largerTextPreference, true)
+	state.rebuild(state.width)
+	updatedTitleSize := findCanvasTexts(state.body.Objects[1])[0].TextSize
+	if updatedTitleSize <= initialTitleSize {
+		t.Errorf("article title size after enabling larger text = %v, want more than %v", updatedTitleSize, initialTitleSize)
+	}
+	if got := row.MinSize().Height; got <= initialHeight {
+		t.Errorf("article row height after enabling larger text = %v, want more than %v", got, initialHeight)
+	}
+}
+
+func TestArticleAccessibleNameOmitsEmptyMetadata(t *testing.T) {
+	label := articleAccessibilityLabel(news.Article{Title: "Apenas título"}, false)
+	for _, emptyField := range []string{"Fonte:", "Autor:", "Data:", "Resumo:"} {
+		if strings.Contains(label, emptyField) {
+			t.Errorf("accessible name %q should omit empty %q field", label, emptyField)
+		}
+	}
+}
 
 func TestArticleRowsUseNaturalHeightsAndSubtleSeparators(t *testing.T) {
 	app := fyneTest.NewApp()
@@ -135,7 +229,7 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	maxWidths := map[string]float32{
-		"source":      textWidth - header.Objects[2].(*canvas.Text).MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize,
+		"source":      textWidth - header.Objects[2].MinSize().Width - header.Objects[3].MinSize().Width - 3*articleHeaderSpacing - articleMetadataDotSize,
 		"title":       textWidth - articleExternalIconSize - articleExternalIconSpacing,
 		"description": textWidth,
 	}

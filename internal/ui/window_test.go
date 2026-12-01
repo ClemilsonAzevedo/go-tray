@@ -21,7 +21,7 @@ func TestSettingsStayInlineAndAboutWindowUsesAppTitle(t *testing.T) {
 	settingsView.refreshTheme(theme.VariantDark)
 	wantSettingsColor := color.NRGBAModel.Convert(
 		NewTheme().Color(
-			theme.ColorNameDisabled,
+			articleMetadataSecondaryColorName,
 			theme.VariantDark,
 		),
 	).(color.NRGBA)

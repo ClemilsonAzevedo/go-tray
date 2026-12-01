@@ -45,7 +45,7 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 	}
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		view.refreshTheme(variant)
-		assertActionIconResource(t, view.addButton.Icon, iconAddFeed, variant)
+		assertActionIconResource(t, view.addButton.icon.Resource, iconAddFeed, variant)
 		assertActionIconResource(t, view.submitButton.Icon, iconAddFeed, variant)
 		assertActionIconResource(t, view.cancelButton.Icon, iconClose, variant)
 		assertActionIconResource(t, view.backButton.iconResource, iconBack, variant)
@@ -58,25 +58,100 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 	}
 }
 
+func TestSettingsAddFeedActionUsesCompactAccessibleStyle(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	var action fyne.CanvasObject = view.addButton
+	if _, ok := action.(*widget.Button); ok {
+		t.Fatal("add-feed action should not use the oversized default button widget")
+	}
+	if got := action.MinSize().Height; got > 34 {
+		t.Errorf("add-feed action height = %v, want a compact row no taller than 34 points", got)
+	}
+	accessible, ok := action.(fyne.Accessible)
+	if !ok {
+		t.Fatal("add-feed action should expose an accessible name")
+	}
+	if got, want := accessible.AccessibilityLabel(), "Adicionar feed"; got != want {
+		t.Errorf("add-feed action accessible name = %q, want %q", got, want)
+	}
+}
+
+func TestSettingsSectionHeadingsFollowSemanticColorsAcrossVariants(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		view.refreshTheme(variant)
+		want := color.NRGBAModel.Convert(systemColorForVariant(articleMetadataSecondaryColorName, variant)).(color.NRGBA)
+		for _, heading := range []*canvas.Text{view.heading, view.accessibilityHeading} {
+			if got := color.NRGBAModel.Convert(heading.Color).(color.NRGBA); got != want {
+				t.Errorf("section heading %q color for variant %v = %v, want semantic secondary color %v", heading.Text, variant, got, want)
+			}
+		}
+	}
+}
+
 func TestSettingsExitActionUsesSemanticErrorColor(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
 
 	view := newSourcesView(app, nil, nil)
-	content := view.content(func() {}, func() {})
-	exitLabel := findCanvasText(content, "Sair do Look News")
-	if exitLabel == nil {
-		t.Fatal("settings exit action label was not found")
-	}
+	view.content(func() {}, func() {})
 
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		view.refreshTheme(variant)
 		want := color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameError, variant)).(color.NRGBA)
-		if got := color.NRGBAModel.Convert(exitLabel.Color).(color.NRGBA); got != want {
+		if got := color.NRGBAModel.Convert(view.exitButton.label.Color).(color.NRGBA); got != want {
 			t.Errorf("exit label color for variant %v = %v, want semantic error color %v", variant, got, want)
 		}
 	}
+}
+
+func TestSettingsExitActionUsesSubtleSemanticHover(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	view.exitButton.MouseIn(nil)
+	view.exitButton.animation.Tick(1)
+
+	want := color.NRGBAModel.Convert(systemColor(theme.ColorNameError)).(color.NRGBA)
+	want.A = 0x24
+	if got := color.NRGBAModel.Convert(view.exitButton.background.FillColor).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
+		t.Errorf("exit hover color = %v, want subtle semantic error tint %v", got, want)
+	}
+	view.exitButton.animation.Stop()
+
+	view.addButton.MouseIn(nil)
+	view.addButton.animation.Tick(1)
+	if got, want := color.NRGBAModel.Convert(view.addButton.background.FillColor).(color.NRGBA), color.NRGBAModel.Convert(cardHoverColor()).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
+		t.Errorf("regular settings action hover color = %v, want shared brand hover %v", got, want)
+	}
+	view.addButton.animation.Stop()
+}
+
+func colorsNearlyEqual(first, second color.NRGBA, tolerance int) bool {
+	if first.A != second.A {
+		return false
+	}
+	for _, channels := range [][2]uint8{{first.R, second.R}, {first.G, second.G}, {first.B, second.B}} {
+		difference := int(channels[0]) - int(channels[1])
+		if difference < -tolerance || difference > tolerance {
+			return false
+		}
+	}
+	return true
 }
 
 func TestSettingsErrorStatusUsesSemanticErrorImportance(t *testing.T) {
@@ -124,7 +199,7 @@ func sourceRowActions(object fyne.CanvasObject) ([]*toolbarButton, int) {
 	return buttons, tappables
 }
 
-func TestSettingsSourceListUsesOuterBorderAndBottomDividers(t *testing.T) {
+func TestSettingsSourceListUsesFlatRowsAndBottomDividers(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
 	app.Preferences().SetStringList(sourcesKey, []string{
@@ -134,22 +209,13 @@ func TestSettingsSourceListUsesOuterBorderAndBottomDividers(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	content := view.content(func() {}, func() {})
-	borders := []struct {
-		name   string
-		border *canvas.Rectangle
-		radius float32
-	}{
-		{name: "source group", border: view.panelBorder, radius: 12},
-		{name: "exit control", border: view.exitBackground, radius: 10},
-	}
-
 	wantColor := color.NRGBAModel.Convert(lineColor()).(color.NRGBA)
-	for _, item := range borders {
-		if got := item.border.CornerRadius; got != item.radius {
-			t.Errorf("%s corner radius = %v, want %v", item.name, got, item.radius)
+	for _, action := range []*settingsAction{view.addButton, view.textSizeButton, view.exitButton} {
+		if action.background.StrokeWidth != 0 {
+			t.Errorf("settings action %q has a persistent border of %v points", action.AccessibilityLabel(), action.background.StrokeWidth)
 		}
-		if got := color.NRGBAModel.Convert(item.border.StrokeColor).(color.NRGBA); got != wantColor {
-			t.Errorf("%s border color = %v, want %v", item.name, got, wantColor)
+		if _, _, _, alpha := action.background.FillColor.RGBA(); alpha != 0 {
+			t.Errorf("settings action %q has a persistent filled background", action.AccessibilityLabel())
 		}
 	}
 	if containsSeparator(content) {
@@ -172,6 +238,9 @@ func TestSettingsSourceListUsesOuterBorderAndBottomDividers(t *testing.T) {
 		if got := divider.MinSize().Height; got != 1 {
 			t.Errorf("source divider %d height = %v, want 1", i, got)
 		}
+	}
+	if got, want := view.addButton.MinSize().Height, float32(30); got != want {
+		t.Errorf("add-feed action height = %v, want compact %v-point row", got, want)
 	}
 }
 

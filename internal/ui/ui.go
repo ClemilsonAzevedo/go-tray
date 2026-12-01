@@ -62,7 +62,7 @@ func metadataTextForVariant(text string, role typographyRole, colorName fyne.The
 }
 
 func applyTypography(text *canvas.Text, role typographyRole) {
-	text.TextSize = role.size
+	text.TextSize = typographySize(role)
 	text.TextStyle = role.style
 }
 

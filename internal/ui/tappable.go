@@ -26,11 +26,13 @@ type tappable struct {
 	onNavigate         func(fyne.KeyName)
 	contextMenu        *fyne.Menu
 	accessibilityLabel string
+	hoverColor         func() color.Color
 	hovered            bool
 	focused            bool
 	pressed            bool
 	pressTimer         *time.Timer
 	animation          *fyne.Animation
+	motionReduced      func() bool
 }
 
 func newTappable(c fyne.CanvasObject, background *canvas.Rectangle, f func(), accessibleLabel ...string) *tappable {
@@ -46,6 +48,7 @@ func newTappable(c fyne.CanvasObject, background *canvas.Rectangle, f func(), ac
 		restStrokeWidth:    background.StrokeWidth,
 		onTap:              f,
 		accessibilityLabel: label,
+		motionReduced:      shouldReduceMotion,
 	}
 	t.ExtendBaseWidget(t)
 	return t
@@ -85,7 +88,8 @@ func (t *tappable) TappedSecondary(event *fyne.PointEvent) {
 		widget.ShowPopUpMenuAtPosition(t.contextMenu, targetCanvas, event.AbsolutePosition)
 	}
 }
-func (t *tappable) AccessibilityLabel() string { return t.accessibilityLabel }
+func (t *tappable) AccessibilityLabel() string         { return t.accessibilityLabel }
+func (t *tappable) setAccessibilityLabel(label string) { t.accessibilityLabel = label }
 func (t *tappable) AccessibilityRole() fyne.AccessibleRole {
 	return fyne.AccessibleRoleButton
 }
@@ -137,6 +141,10 @@ func (t *tappable) setRestColors(fill, stroke color.Color) {
 	t.refreshInteractionState()
 }
 
+func (t *tappable) setHoverColor(resolve func() color.Color) {
+	t.hoverColor = resolve
+}
+
 func (t *tappable) refreshInteractionState() {
 	if t.animation != nil {
 		t.animation.Stop()
@@ -145,6 +153,9 @@ func (t *tappable) refreshInteractionState() {
 	target := t.restColor
 	if t.hovered || t.focused || t.pressed {
 		target = cardHoverColor()
+		if t.hoverColor != nil {
+			target = t.hoverColor()
+		}
 	}
 	if t.focused {
 		t.background.StrokeColor = systemColor(theme.ColorNamePrimary)
@@ -154,6 +165,11 @@ func (t *tappable) refreshInteractionState() {
 		t.background.StrokeWidth = t.restStrokeWidth
 	}
 	t.background.Refresh()
+	if t.motionReduced != nil && t.motionReduced() {
+		t.background.FillColor = target
+		t.background.Refresh()
+		return
+	}
 
 	t.animation = canvas.NewColorRGBAAnimation(
 		t.background.FillColor,

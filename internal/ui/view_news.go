@@ -49,6 +49,7 @@ type newsView struct {
 	refreshID         uint64
 	entryAnimation    *fyne.Animation
 	articleRows       []*tappable
+	articleStates     []*articleRowState
 	hoveredArticle    *tappable
 	copyFeedbackTimer *time.Timer
 	copyFeedbackID    uint64
@@ -137,6 +138,7 @@ func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands)
 		scroll,
 	)
 	view.settingsView = newSourcesView(a, client, view.refresh)
+	view.settingsView.onTextSizeChanged = view.refreshTypography
 	settingsContent = view.settingsView.content(func() { navigator.navigate(view.content, false) }, a.Quit)
 	navigator = newPageNavigator(view.content)
 	observeTheme(a, func(variant fyne.ThemeVariant) {
@@ -352,12 +354,16 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 	objects := make([]fyne.CanvasObject, 0, len(articles)+1)
 	var overlays []*canvas.Rectangle
 	rows := make([]*tappable, 0, len(articles))
+	states := make([]*articleRowState, 0, len(articles))
 	background := systemColorForVariant(theme.ColorNameBackground, variant)
 	if v.statusIsError {
 		objects = append(objects, cacheErrorNotice(variant, v.refreshAction))
 	}
 	for _, article := range articles {
 		row := articleRowForVariant(article, v.openArticle, variant, v.showCopyFeedback)
+		if state := articleRowStateFor(row); state != nil {
+			states = append(states, state)
+		}
 		if rowTappable := articleTappable(row); rowTappable != nil {
 			index := len(rows)
 			rowTappable.onNavigate = func(key fyne.KeyName) { v.focusAdjacentArticle(index, key) }
@@ -373,6 +379,7 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 	}
 	v.list.Objects = objects
 	v.articleRows = rows
+	v.articleStates = states
 	v.rendered = slices.Clone(articles)
 	v.renderedIsError = v.statusIsError
 	v.message = ""
@@ -388,6 +395,29 @@ func (v *newsView) setHoveredArticle(row *tappable, hovered bool) {
 		v.hoveredArticle = row
 	} else if v.hoveredArticle == row {
 		v.hoveredArticle = nil
+	}
+}
+
+func (v *newsView) refreshTypography() {
+	for _, text := range []*canvas.Text{v.title, v.count, v.footerDot, v.updated} {
+		if text != nil {
+			role := typographyMetadata
+			if text == v.title {
+				role = typographyScreenTitle
+			}
+			applyTypography(text, role)
+			text.Refresh()
+		}
+	}
+	for _, state := range v.articleStates {
+		state.rebuild(state.width)
+		state.body.Refresh()
+	}
+	if v.list != nil {
+		v.list.Refresh()
+	}
+	if v.settingsView != nil {
+		v.settingsView.refreshTypography()
 	}
 }
 
@@ -480,6 +510,12 @@ func (v *newsView) animateArticleEntries(overlays []*canvas.Rectangle, backgroun
 	if len(overlays) == 0 || v.app == nil {
 		return
 	}
+	if shouldReduceMotion() {
+		for _, overlay := range overlays {
+			overlay.Hide()
+		}
+		return
+	}
 	duration := articleEntryFadeDuration + time.Duration(len(overlays)-1)*articleEntryStagger
 	var animation *fyne.Animation
 	animation = fyne.NewAnimation(duration, func(progress float32) {
@@ -552,6 +588,7 @@ func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColor
 	v.stopArticleEntryAnimation()
 	v.hoveredArticle = nil
 	v.articleRows = nil
+	v.articleStates = nil
 	v.rendered = nil
 	v.renderedIsError = false
 	v.message = message

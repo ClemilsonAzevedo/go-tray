@@ -39,13 +39,17 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 		article: article,
 		variant: variant,
 		body:    container.New(layout.NewCustomPaddedVBoxLayout(4)),
+		read:    articleIsRead(article.Link),
 	}
 	background := canvas.NewRectangle(color.Transparent)
 	content := container.NewStack(
 		background,
 		container.New(layout.NewCustomPaddedLayout(articleRowVerticalPadding, articleRowVerticalPadding, articleRowHorizontalPadding, articleRowHorizontalPadding), state.body),
 	)
-	tappable := newTappable(content, background, func() { open(article.Link) }, "Abrir notícia: "+plainText(article.Title))
+	tappable := newTappable(content, background, func() { open(article.Link) }, articleAccessibilityLabel(article, state.read))
+	state.onReadStateChanged = func(read bool) {
+		tappable.setAccessibilityLabel(articleAccessibilityLabel(article, read))
+	}
 	copyLink := func(link string) {
 		if !isValidArticleURL(link) {
 			return
@@ -58,7 +62,7 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 		}
 	}
 	tappable.onCopy = func() { copyLink(article.Link) }
-	tappable.contextMenu = articleContextMenu(article.Link, open, copyLink, state.updateReadIndicator)
+	tappable.contextMenu = articleContextMenu(article.Link, open, copyLink, state.updateReadState)
 	separator := canvas.NewRectangle(systemColorForVariant(articleSeparatorColorName, variant))
 	separator.SetMinSize(fyne.NewSize(PreferredPopoverSize().Width-2*articleListHorizontalPadding, 1))
 	row := container.New(&articleRowLayout{state: state}, tappable, separator)
@@ -82,53 +86,114 @@ func articleTappable(object fyne.CanvasObject) *tappable {
 }
 
 type articleRowState struct {
-	article   news.Article
-	variant   fyne.ThemeVariant
-	body      *fyne.Container
-	indicator *canvas.Circle
-	width     float32
+	article            news.Article
+	variant            fyne.ThemeVariant
+	body               *fyne.Container
+	indicator          *canvas.Circle
+	readStatus         *canvas.Text
+	width              float32
+	scale              float32
+	read               bool
+	onReadStateChanged func(bool)
 }
 
 func (s *articleRowState) rebuild(rowWidth float32) {
-	if rowWidth <= 0 || rowWidth == s.width {
+	scale := currentTypographyScale()
+	if rowWidth <= 0 || (rowWidth == s.width && scale == s.scale) {
 		return
 	}
 	s.width = rowWidth
+	s.scale = scale
 
 	textWidth := max(float32(1), rowWidth-2*articleRowHorizontalPadding)
 	updated := metadataTextForVariant(ago(articleTime(s.article)), typographyMetadata, articleMetadataSecondaryColorName, s.variant)
-	sourceWidth := max(float32(1), textWidth-updated.MinSize().Width-2*articleHeaderSpacing-articleMetadataDotSize)
-	source := clampedText(strings.ToUpper(plainText(s.article.Source)), sourceWidth, typographyMetadata.size, systemColorForVariant(articleMetadataSecondaryColorName, s.variant), typographyMetadata.style)
+	s.readStatus = canvas.NewText(articleReadStateLabel(s.read), systemColorForVariant(articleMetadataSecondaryColorName, s.variant))
+	applyTypography(s.readStatus, typographyMetadata)
+	sourceWidth := max(float32(1), textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-3*articleHeaderSpacing-articleMetadataDotSize)
+	source := clampedText(strings.ToUpper(plainText(s.article.Source)), sourceWidth, typographySize(typographyMetadata), systemColorForVariant(articleMetadataSecondaryColorName, s.variant), typographyMetadata.style)
 	s.indicator = canvas.NewCircle(systemColorForVariant(articleAccentColorName, s.variant))
-	if articleIsRead(s.article.Link) {
+	if s.read {
 		s.indicator.Hide()
 	}
 	dot := container.NewCenter(container.NewGridWrap(fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize), s.indicator))
-	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), source, dot, updated)
+	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), source, dot, updated, s.readStatus)
 
 	titleWidth := max(float32(1), textWidth-articleExternalIconSize-articleExternalIconSpacing)
-	title := clampedText(plainText(s.article.Title), titleWidth, typographyArticleTitle.size, systemColorForVariant(theme.ColorNameForeground, s.variant), typographyArticleTitle.style)
+	title := clampedText(plainText(s.article.Title), titleWidth, typographySize(typographyArticleTitle), systemColorForVariant(theme.ColorNameForeground, s.variant), typographyArticleTitle.style)
 	externalLinkIcon := canvas.NewImageFromResource(iconForAction(iconExternalLink, s.variant))
 	externalLinkIcon.FillMode = canvas.ImageFillContain
 	externalLinkIndicator := container.NewGridWrap(fyne.NewSize(articleExternalIconSize, articleExternalIconSize), externalLinkIcon)
 	titleRow := container.New(layout.NewCustomPaddedHBoxLayout(articleExternalIconSpacing), title, externalLinkIndicator)
 	bodyObjects := []fyne.CanvasObject{header, titleRow}
 	if summary := plainText(s.article.Summary); summary != "" {
-		bodyObjects = append(bodyObjects, clampedText(summary, textWidth, typographyArticleSummary.size, systemColorForVariant(articleSummaryColorName, s.variant), typographyArticleSummary.style))
+		bodyObjects = append(bodyObjects, clampedText(summary, textWidth, typographySize(typographyArticleSummary), systemColorForVariant(articleSummaryColorName, s.variant), typographyArticleSummary.style))
 	}
 	s.body.Objects = bodyObjects
 	s.body.Refresh()
 }
 
-func (s *articleRowState) updateReadIndicator(read bool) {
+func (s *articleRowState) updateReadState(read bool) {
+	s.read = read
 	if s.indicator == nil {
+		if s.onReadStateChanged != nil {
+			s.onReadStateChanged(read)
+		}
 		return
 	}
 	if read {
 		s.indicator.Hide()
-		return
+	} else {
+		s.indicator.Show()
 	}
-	s.indicator.Show()
+	if s.readStatus != nil {
+		s.readStatus.Text = articleReadStateLabel(read)
+		s.readStatus.Refresh()
+	}
+	if s.onReadStateChanged != nil {
+		s.onReadStateChanged(read)
+	}
+}
+
+func articleRowStateFor(object fyne.CanvasObject) *articleRowState {
+	if current, ok := object.(*fyne.Container); ok {
+		if rowLayout, ok := current.Layout.(*articleRowLayout); ok {
+			return rowLayout.state
+		}
+		for _, child := range current.Objects {
+			if state := articleRowStateFor(child); state != nil {
+				return state
+			}
+		}
+	}
+	return nil
+}
+
+func articleAccessibilityLabel(article news.Article, read bool) string {
+	parts := []string{"Abrir notícia"}
+	addField := func(name, value string) {
+		if value = plainText(value); value != "" {
+			parts = append(parts, name+": "+value)
+		}
+	}
+	addField("Título", article.Title)
+	addField("Fonte", article.Source)
+	addField("Autor", article.Author)
+	date := articleTime(article)
+	if !date.IsZero() {
+		addField("Data", date.Format("02/01/2006 15:04"))
+	} else {
+		addField("Data", article.Published)
+	}
+	addField("Resumo", article.Summary)
+	parts = append(parts, "Estado: "+strings.ToLower(articleReadStateLabel(read)))
+	return strings.Join(parts, ". ")
+}
+
+func articleReadStateLabel(read bool) string {
+	if read {
+		return "Lida"
+	}
+	return "Não lida"
 }
 
 type articleRowLayout struct {

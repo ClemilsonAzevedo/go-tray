@@ -16,45 +16,113 @@ import (
 )
 
 const (
-	settingsSourcesPanelCornerRadius float32 = 12
-	settingsExitControlCornerRadius  float32 = 10
+	settingsActionVerticalPadding   float32 = 6
+	settingsActionHorizontalPadding float32 = 10
+	settingsActionIconSize          float32 = 18
+	settingsExitHoverAlpha          uint8   = 0x24
 )
 
 type sourcesView struct {
-	app            fyne.App
-	client         news.Service
-	onChange       func()
-	rows           *fyne.Container
-	title          *canvas.Text
-	heading        *canvas.Text
-	panelBorder    *canvas.Rectangle
-	exitBackground *canvas.Rectangle
-	exitLabel      *canvas.Text
-	exitButton     *tappable
-	entry          *widget.Entry
-	status         *widget.Label
-	addButton      *widget.Button
-	submitButton   *namedIconButton
-	cancelButton   *namedIconButton
-	backButton     *toolbarButton
-	addForm        *fyne.Container
-	busy           bool
+	app                  fyne.App
+	client               news.Service
+	onChange             func()
+	onTextSizeChanged    func()
+	rows                 *fyne.Container
+	title                *canvas.Text
+	heading              *canvas.Text
+	accessibilityHeading *canvas.Text
+	footerDivider        *canvas.Rectangle
+	exitButton           *settingsAction
+	entry                *widget.Entry
+	status               *widget.Label
+	addButton            *settingsAction
+	textSizeButton       *settingsAction
+	textSizeStatus       *widget.Label
+	submitButton         *namedIconButton
+	cancelButton         *namedIconButton
+	backButton           *toolbarButton
+	addForm              *fyne.Container
+	busy                 bool
+}
+
+type settingsAction struct {
+	*tappable
+	icon       *canvas.Image
+	label      *canvas.Text
+	labelColor fyne.ThemeColorName
+}
+
+func newSettingsAction(label string, icon fyne.Resource, labelColor fyne.ThemeColorName, onTap func()) *settingsAction {
+	background := canvas.NewRectangle(color.Transparent)
+	background.CornerRadius = 8
+
+	text := canvas.NewText(label, systemColor(labelColor))
+	applyTypography(text, typographyState)
+	objects := make([]fyne.CanvasObject, 0, 3)
+	action := &settingsAction{label: text, labelColor: labelColor}
+	if icon != nil {
+		action.icon = canvas.NewImageFromResource(icon)
+		action.icon.FillMode = canvas.ImageFillContain
+		objects = append(objects, container.NewGridWrap(fyne.NewSize(settingsActionIconSize, settingsActionIconSize), action.icon))
+	}
+	objects = append(objects, text, layout.NewSpacer())
+	row := container.New(layout.NewCustomPaddedHBoxLayout(8), objects...)
+	row = container.New(layout.NewCustomPaddedLayout(
+		settingsActionVerticalPadding,
+		settingsActionVerticalPadding,
+		settingsActionHorizontalPadding,
+		settingsActionHorizontalPadding,
+	), row)
+	content := container.NewStack(background, row)
+	action.tappable = newTappable(content, background, onTap, label)
+	return action
+}
+
+func settingsExitHoverColor() color.Color {
+	color := color.NRGBAModel.Convert(systemColor(theme.ColorNameError)).(color.NRGBA)
+	color.A = settingsExitHoverAlpha
+	return color
+}
+
+func (a *settingsAction) setIcon(icon fyne.Resource) {
+	if a.icon == nil {
+		return
+	}
+	a.icon.Resource = icon
+	a.icon.Refresh()
+}
+
+func (a *settingsAction) setLabel(label string) {
+	a.label.Text = label
+	a.label.Refresh()
+	a.setAccessibilityLabel(label)
+}
+
+func (a *settingsAction) OnTapped() { a.Tapped(nil) }
+
+func (a *settingsAction) refreshTheme(variant fyne.ThemeVariant) {
+	a.label.Color = systemColorForVariant(a.labelColor, variant)
+	a.label.Refresh()
 }
 
 func newSourcesView(app fyne.App, client news.Service, onChange func()) *sourcesView {
 	view := &sourcesView{
-		app:      app,
-		client:   client,
-		onChange: onChange,
-		rows:     container.NewVBox(),
-		entry:    widget.NewEntry(),
-		status:   labelWithTypography("", fyne.TextAlignLeading, typographyState),
+		app:            app,
+		client:         client,
+		onChange:       onChange,
+		rows:           container.NewVBox(),
+		entry:          widget.NewEntry(),
+		status:         labelWithTypography("", fyne.TextAlignLeading, typographyState),
+		textSizeStatus: labelWithTypography("", fyne.TextAlignLeading, typographyMetadata),
 	}
 	variant := app.Settings().ThemeVariant()
 	view.entry.SetPlaceHolder("https://site.com/feed.xml")
 	view.status.Hide()
-	view.addButton = newActionButton("Adicionar feed", iconForAction(iconAddFeed, variant), view.showAddForm)
-	view.addButton.Alignment = widget.ButtonAlignLeading
+	view.addButton = newSettingsAction("Adicionar feed", iconForAction(iconAddFeed, variant), theme.ColorNameForeground, view.showAddForm)
+	view.textSizeButton = newSettingsAction("Aumentar texto", nil, theme.ColorNameForeground, func() {
+		view.setLargerText(!largerTextEnabled(view.app))
+	})
+	view.updateTextSizeControls(largerTextEnabled(app))
 	view.submitButton = newNamedIconButton("Adicionar fonte", iconForAction(iconAddFeed, variant), view.addSource)
 	view.cancelButton = newNamedIconButton("Cancelar adição de fonte", iconForAction(iconClose, variant), view.hideAddForm)
 	view.submitButton.Disable()
@@ -72,35 +140,33 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	variant := v.app.Settings().ThemeVariant()
 	v.title = canvas.NewText("Configurações", systemColorForVariant(theme.ColorNameForeground, variant))
 	applyTypography(v.title, typographyScreenTitle)
-	v.heading = canvas.NewText("FONTES", systemColorForVariant(theme.ColorNameDisabled, variant))
+	v.heading = canvas.NewText("FONTES", systemColorForVariant(articleMetadataSecondaryColorName, variant))
 	applyTypography(v.heading, typographyMetadata)
+	v.accessibilityHeading = canvas.NewText("ACESSIBILIDADE", systemColorForVariant(articleMetadataSecondaryColorName, variant))
+	applyTypography(v.accessibilityHeading, typographyMetadata)
 
 	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, onBack, "Voltar às notícias")
 	header := container.New(
-		layout.NewCustomPaddedLayout(8, 8, 12, 12),
+		layout.NewCustomPaddedLayout(8, 8, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(10), v.backButton, v.title),
 	)
 
-	panelBorder := canvas.NewRectangle(color.Transparent)
-	panelBorder.CornerRadius = settingsSourcesPanelCornerRadius
-	panelBorder.StrokeColor = lineColor()
-	panelBorder.StrokeWidth = 1
-	v.panelBorder = panelBorder
-	panel := container.NewStack(panelBorder, v.rows)
-	section := container.New(layout.NewCustomPaddedVBoxLayout(8), v.heading, panel)
-	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(8, 8, 14, 14), section))
+	sourcesSection := container.New(layout.NewCustomPaddedVBoxLayout(8), v.heading, v.rows)
+	textSection := container.New(layout.NewCustomPaddedVBoxLayout(8),
+		v.accessibilityHeading,
+		container.NewBorder(nil, nil, nil, v.textSizeButton, v.textSizeStatus),
+	)
+	section := container.New(layout.NewCustomPaddedVBoxLayout(16), sourcesSection, textSection)
+	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 6, 6), section))
 
-	exitBackground := canvas.NewRectangle(cardColor())
-	exitBackground.CornerRadius = settingsExitControlCornerRadius
-	exitBackground.StrokeColor = lineColor()
-	exitBackground.StrokeWidth = 1
-	exitBackground.SetMinSize(fyne.NewSize(48, 42))
-	v.exitBackground = exitBackground
-	exitLabel := canvas.NewText("Sair do Look News", systemColorForVariant(theme.ColorNameError, variant))
-	applyTypography(exitLabel, typographyState)
-	v.exitLabel = exitLabel
-	v.exitButton = newTappable(container.NewStack(exitBackground, container.NewCenter(exitLabel)), exitBackground, onQuit, "Sair do Look News")
-	footer := container.New(layout.NewCustomPaddedLayout(8, 14, 14, 14), v.exitButton)
+	v.exitButton = newSettingsAction("Sair do Look News", nil, theme.ColorNameError, onQuit)
+	v.exitButton.setHoverColor(settingsExitHoverColor)
+	v.footerDivider = canvas.NewRectangle(systemColorForVariant(theme.ColorNameSeparator, variant))
+	v.footerDivider.SetMinSize(fyne.NewSize(1, 1))
+	footer := container.NewVBox(
+		v.footerDivider,
+		container.New(layout.NewCustomPaddedLayout(6, 6, 14, 14), v.exitButton),
+	)
 
 	v.rebuildSources()
 	return container.NewBorder(header, footer, nil, nil, body)
@@ -112,34 +178,32 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.title.Refresh()
 	}
 	if v.heading != nil {
-		v.heading.Color = systemColorForVariant(theme.ColorNameDisabled, variant)
+		v.heading.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
 		v.heading.Refresh()
 	}
-	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
-	if v.panelBorder != nil {
-		v.panelBorder.StrokeColor = borderColor
-		v.panelBorder.Refresh()
+	if v.accessibilityHeading != nil {
+		v.accessibilityHeading.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
+		v.accessibilityHeading.Refresh()
 	}
-	if v.exitBackground != nil {
-		fillColor := systemColorForVariant(theme.ColorNameBackground, variant)
-		v.exitBackground.FillColor = fillColor
-		v.exitBackground.StrokeColor = borderColor
-		if v.exitButton != nil {
-			v.exitButton.setRestColors(fillColor, borderColor)
-		} else {
-			v.exitBackground.Refresh()
-		}
-	}
-	if v.exitLabel != nil {
-		v.exitLabel.Color = systemColorForVariant(theme.ColorNameError, variant)
-		v.exitLabel.Refresh()
+	if v.footerDivider != nil {
+		v.footerDivider.FillColor = systemColorForVariant(theme.ColorNameSeparator, variant)
+		v.footerDivider.Refresh()
 	}
 	if v.backButton != nil {
 		v.backButton.setIcon(iconForAction(iconBack, variant))
 		v.backButton.refreshVisualState()
 	}
 	if v.addButton != nil {
-		v.addButton.SetIcon(iconForAction(iconAddFeed, variant))
+		v.addButton.setIcon(iconForAction(iconAddFeed, variant))
+	}
+	if v.exitButton != nil {
+		v.exitButton.refreshTheme(variant)
+	}
+	if v.textSizeButton != nil {
+		v.textSizeButton.refreshTheme(variant)
+	}
+	if v.addButton != nil {
+		v.addButton.refreshTheme(variant)
 	}
 	if v.submitButton != nil {
 		v.submitButton.SetIcon(iconForAction(iconAddFeed, variant))
@@ -155,6 +219,78 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 	v.rebuildSourcesForVariant(variant)
 }
 
+func (v *sourcesView) updateTextSizeControls(enabled bool) {
+	if v.textSizeButton == nil || v.textSizeStatus == nil {
+		return
+	}
+	if enabled {
+		v.textSizeButton.setLabel("Usar tamanho padrão")
+		v.textSizeStatus.SetText("Tamanho do texto: maior")
+		return
+	}
+	v.textSizeButton.setLabel("Aumentar texto")
+	v.textSizeStatus.SetText("Tamanho do texto: padrão")
+}
+
+func (v *sourcesView) setLargerText(enabled bool) {
+	if v.app == nil {
+		return
+	}
+	if largerTextEnabled(v.app) == enabled {
+		return
+	}
+	v.app.Preferences().SetBool(largerTextPreference, enabled)
+	v.updateTextSizeControls(enabled)
+	if v.onTextSizeChanged != nil {
+		v.onTextSizeChanged()
+	}
+	refreshApplicationCanvases(v.app)
+}
+
+func (v *sourcesView) refreshTypography() {
+	if v.title != nil {
+		applyTypography(v.title, typographyScreenTitle)
+		v.title.Refresh()
+	}
+	for _, text := range []*canvas.Text{v.heading, v.accessibilityHeading} {
+		if text != nil {
+			applyTypography(text, typographyMetadata)
+			text.Refresh()
+		}
+	}
+	if v.exitButton != nil {
+		applyTypography(v.exitButton.label, typographyState)
+		v.exitButton.label.Refresh()
+	}
+	if v.addButton != nil {
+		applyTypography(v.addButton.label, typographyState)
+		v.addButton.label.Refresh()
+	}
+	if v.textSizeButton != nil {
+		applyTypography(v.textSizeButton.label, typographyState)
+		v.textSizeButton.label.Refresh()
+	}
+	if v.textSizeStatus != nil {
+		v.textSizeStatus.Refresh()
+	}
+	v.rebuildSources()
+}
+
+func largerTextEnabled(app fyne.App) bool {
+	return app != nil && app.Preferences().Bool(largerTextPreference)
+}
+
+func refreshApplicationCanvases(app fyne.App) {
+	if app == nil {
+		return
+	}
+	for _, window := range app.Driver().AllWindows() {
+		if window.Canvas() != nil {
+			window.Canvas().Refresh(window.Content())
+		}
+	}
+}
+
 func (v *sourcesView) rebuildSources() {
 	v.rebuildSourcesForVariant(v.app.Settings().ThemeVariant())
 }
@@ -167,7 +303,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 		v.rows.Add(container.NewPadded(labelWithTypography("Nenhuma fonte cadastrada.", fyne.TextAlignLeading, typographyState)))
 	}
 	for _, source := range sources {
-		label := labelWithTypography(source, fyne.TextAlignLeading, typographyMetadata)
+		label := labelWithTypography(source, fyne.TextAlignLeading, typographyState)
 		label.Truncation = fyne.TextTruncateEllipsis
 		removeButton := newToolbarButton(iconForAction(iconDelete, variant), true, func() { v.removeSource(source) }, "Remover fonte")
 		actions := container.NewHBox(removeButton)
@@ -179,7 +315,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 		divider.SetMinSize(fyne.NewSize(0, 1))
 		v.rows.Add(container.NewVBox(rowContent, divider))
 	}
-	v.rows.Add(container.NewPadded(container.NewVBox(v.addButton, v.addForm)))
+	v.rows.Add(container.NewVBox(v.addButton, v.addForm))
 	v.rows.Refresh()
 }
 func (v *sourcesView) removeSource(source string) {
