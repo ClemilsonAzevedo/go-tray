@@ -21,6 +21,9 @@ type tappable struct {
 	restStrokeColor    color.Color
 	restStrokeWidth    float32
 	onTap              func()
+	onCopy             func()
+	onHoverChange      func(bool)
+	onNavigate         func(fyne.KeyName)
 	contextMenu        *fyne.Menu
 	accessibilityLabel string
 	hovered            bool
@@ -97,6 +100,10 @@ func (t *tappable) TypedKey(event *fyne.KeyEvent) {
 	switch event.Name {
 	case fyne.KeyReturn, fyne.KeyEnter, fyne.KeySpace:
 		t.Tapped(nil)
+	case fyne.KeyUp, fyne.KeyDown:
+		if t.onNavigate != nil {
+			t.onNavigate(event.Name)
+		}
 	}
 }
 
@@ -110,6 +117,9 @@ func (t *tappable) setHovered(hovered bool) {
 		return
 	}
 	t.hovered = hovered
+	if t.onHoverChange != nil {
+		t.onHoverChange(hovered)
+	}
 	t.refreshInteractionState()
 }
 

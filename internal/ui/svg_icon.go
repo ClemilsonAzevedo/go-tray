@@ -78,6 +78,16 @@ var (
 		"#85858D",
 		`<path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>`,
 	)
+	icCopy = smallSVGIcon(
+		"copy",
+		"#85858D",
+		`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`,
+	)
+	icRead = smallSVGIcon(
+		"read",
+		"#85858D",
+		`<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>`,
+	)
 	icDelete = smallSVGIcon(
 		"delete",
 		"#85858D",

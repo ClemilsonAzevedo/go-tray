@@ -18,6 +18,8 @@ func TestActionIconsUseCanonicalSymbolsAndSemanticColors(t *testing.T) {
 		iconAddFeed:      {symbol: "plus", color: theme.ColorNamePrimary},
 		iconSettings:     {symbol: "gearshape", color: articleMetadataSecondaryColorName},
 		iconExternalLink: {symbol: "arrow.up.right.square", color: articleMetadataSecondaryColorName},
+		iconCopyLink:     {symbol: "doc.on.doc", color: articleMetadataSecondaryColorName},
+		iconReadState:    {symbol: "checkmark.circle", color: articleMetadataSecondaryColorName},
 		iconBack:         {symbol: "chevron.left", color: articleMetadataSecondaryColorName},
 		iconInfo:         {symbol: "info.circle", color: articleMetadataSecondaryColorName},
 		iconClose:        {symbol: "xmark", color: articleMetadataSecondaryColorName},

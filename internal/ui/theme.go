@@ -113,6 +113,10 @@ func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 		return brandAccent(v)
 	case theme.ColorNameHover:
 		return brandAccentTint(v, 0x70)
+	case theme.ColorNameFocus:
+		return brandAccentTint(v, 0x70)
+	case theme.ColorNameMenuBackground:
+		return semanticColor(colors.controlBackground, theme.ColorNameInputBackground)
 	case theme.ColorNameForegroundOnPrimary:
 		return color.NRGBA{R: 0x2B, G: 0x22, B: 0x1E, A: 0xFF}
 	case theme.ColorNameBackground:
@@ -174,15 +178,15 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	case typographyStateSizeName:
 		return typographyState.size
 	case theme.SizeNameText:
-		return 12
+		return 14
 	case theme.SizeNamePadding:
-		return 7
+		return 6
 	case theme.SizeNameInnerPadding:
-		return 7
+		return 8
 	case theme.SizeNameInlineIcon:
-		return 18
+		return 22
 	case theme.SizeNameMenuRadius:
-		return 12
+		return 8
 	}
 	return theme.DefaultTheme().Size(n)
 }

@@ -23,11 +23,8 @@ const (
 	articleRowHorizontalPadding  = 10
 	articleRowVerticalPadding    = 8
 	articleFieldLineCount        = 2
-	articleRowWidth              = popoverWidth - 2*articleListHorizontalPadding
-	articleTextWidth             = articleRowWidth - 2*articleRowHorizontalPadding
 	articleExternalIconSize      = 18
 	articleExternalIconSpacing   = 4
-	articleTitleTextWidth        = articleTextWidth - articleExternalIconSize - articleExternalIconSpacing
 	articleHeaderSpacing         = 6
 	articleMetadataDotSize       = 2.5
 	articleReadStatePreference   = "articles-read"
@@ -37,48 +34,129 @@ func articleRow(article news.Article, open func(string)) fyne.CanvasObject {
 	return articleRowForVariant(article, open, currentThemeVariant())
 }
 
-func articleRowForVariant(article news.Article, open func(string), variant fyne.ThemeVariant) fyne.CanvasObject {
-	source := strings.ToUpper(plainText(article.Source))
-	updated := metadataTextForVariant(ago(articleTime(article)), typographyMetadata, articleMetadataSecondaryColorName, variant)
-	sourceWidth := articleTextWidth - updated.MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize
-	sourceText := clampedText(source, sourceWidth, typographyMetadata.size, systemColorForVariant(articleMetadataSecondaryColorName, variant), typographyMetadata.style)
-	dot := canvas.NewCircle(systemColorForVariant(articleAccentColorName, variant))
-	if articleIsRead(article.Link) {
-		dot.Hide()
+func articleRowForVariant(article news.Article, open func(string), variant fyne.ThemeVariant, onCopied ...func()) fyne.CanvasObject {
+	state := &articleRowState{
+		article: article,
+		variant: variant,
+		body:    container.New(layout.NewCustomPaddedVBoxLayout(4)),
 	}
-	dotIcon := container.NewCenter(container.NewGridWrap(fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize), dot))
-	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), sourceText, dotIcon, updated)
-	title := clampedText(plainText(article.Title), articleTitleTextWidth, typographyArticleTitle.size, systemColorForVariant(theme.ColorNameForeground, variant), typographyArticleTitle.style)
-	externalLinkIcon := canvas.NewImageFromResource(iconForAction(iconExternalLink, variant))
+	background := canvas.NewRectangle(color.Transparent)
+	content := container.NewStack(
+		background,
+		container.New(layout.NewCustomPaddedLayout(articleRowVerticalPadding, articleRowVerticalPadding, articleRowHorizontalPadding, articleRowHorizontalPadding), state.body),
+	)
+	tappable := newTappable(content, background, func() { open(article.Link) }, "Abrir notícia: "+plainText(article.Title))
+	copyLink := func(link string) {
+		if !isValidArticleURL(link) {
+			return
+		}
+		if app := fyne.CurrentApp(); app != nil {
+			app.Clipboard().SetContent(link)
+			if len(onCopied) > 0 && onCopied[0] != nil {
+				onCopied[0]()
+			}
+		}
+	}
+	tappable.onCopy = func() { copyLink(article.Link) }
+	tappable.contextMenu = articleContextMenu(article.Link, open, copyLink, state.updateReadIndicator)
+	separator := canvas.NewRectangle(systemColorForVariant(articleSeparatorColorName, variant))
+	separator.SetMinSize(fyne.NewSize(PreferredPopoverSize().Width-2*articleListHorizontalPadding, 1))
+	row := container.New(&articleRowLayout{state: state}, tappable, separator)
+
+	state.rebuild(PreferredPopoverSize().Width - 2*articleListHorizontalPadding)
+	return row
+}
+
+func articleTappable(object fyne.CanvasObject) *tappable {
+	if row, ok := object.(*tappable); ok {
+		return row
+	}
+	if rowContainer, ok := object.(*fyne.Container); ok {
+		for _, child := range rowContainer.Objects {
+			if row := articleTappable(child); row != nil {
+				return row
+			}
+		}
+	}
+	return nil
+}
+
+type articleRowState struct {
+	article   news.Article
+	variant   fyne.ThemeVariant
+	body      *fyne.Container
+	indicator *canvas.Circle
+	width     float32
+}
+
+func (s *articleRowState) rebuild(rowWidth float32) {
+	if rowWidth <= 0 || rowWidth == s.width {
+		return
+	}
+	s.width = rowWidth
+
+	textWidth := max(float32(1), rowWidth-2*articleRowHorizontalPadding)
+	updated := metadataTextForVariant(ago(articleTime(s.article)), typographyMetadata, articleMetadataSecondaryColorName, s.variant)
+	sourceWidth := max(float32(1), textWidth-updated.MinSize().Width-2*articleHeaderSpacing-articleMetadataDotSize)
+	source := clampedText(strings.ToUpper(plainText(s.article.Source)), sourceWidth, typographyMetadata.size, systemColorForVariant(articleMetadataSecondaryColorName, s.variant), typographyMetadata.style)
+	s.indicator = canvas.NewCircle(systemColorForVariant(articleAccentColorName, s.variant))
+	if articleIsRead(s.article.Link) {
+		s.indicator.Hide()
+	}
+	dot := container.NewCenter(container.NewGridWrap(fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize), s.indicator))
+	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), source, dot, updated)
+
+	titleWidth := max(float32(1), textWidth-articleExternalIconSize-articleExternalIconSpacing)
+	title := clampedText(plainText(s.article.Title), titleWidth, typographyArticleTitle.size, systemColorForVariant(theme.ColorNameForeground, s.variant), typographyArticleTitle.style)
+	externalLinkIcon := canvas.NewImageFromResource(iconForAction(iconExternalLink, s.variant))
 	externalLinkIcon.FillMode = canvas.ImageFillContain
 	externalLinkIndicator := container.NewGridWrap(fyne.NewSize(articleExternalIconSize, articleExternalIconSize), externalLinkIcon)
 	titleRow := container.New(layout.NewCustomPaddedHBoxLayout(articleExternalIconSpacing), title, externalLinkIndicator)
 	bodyObjects := []fyne.CanvasObject{header, titleRow}
-	if summary := plainText(article.Summary); summary != "" {
-		bodyObjects = append(bodyObjects, clampedText(summary, articleTextWidth, typographyArticleSummary.size, systemColorForVariant(articleSummaryColorName, variant), typographyArticleSummary.style))
+	if summary := plainText(s.article.Summary); summary != "" {
+		bodyObjects = append(bodyObjects, clampedText(summary, textWidth, typographyArticleSummary.size, systemColorForVariant(articleSummaryColorName, s.variant), typographyArticleSummary.style))
 	}
-	body := container.New(layout.NewCustomPaddedVBoxLayout(4), bodyObjects...)
+	s.body.Objects = bodyObjects
+	s.body.Refresh()
+}
 
-	background := canvas.NewRectangle(color.Transparent)
-	content := container.NewStack(
-		background,
-		container.New(layout.NewCustomPaddedLayout(articleRowVerticalPadding, articleRowVerticalPadding, articleRowHorizontalPadding, articleRowHorizontalPadding), body),
-	)
-	tappable := newTappable(content, background, func() { open(article.Link) }, "Abrir notícia: "+plainText(article.Title))
-	tappable.contextMenu = articleContextMenu(article.Link, open, func(link string) {
-		if app := fyne.CurrentApp(); app != nil {
-			app.Clipboard().SetContent(link)
-		}
-	}, func(read bool) {
-		if read {
-			dot.Hide()
-			return
-		}
-		dot.Show()
-	})
-	separator := canvas.NewRectangle(systemColorForVariant(articleSeparatorColorName, variant))
-	separator.SetMinSize(fyne.NewSize(articleRowWidth, 1))
-	return container.New(layout.NewCustomPaddedVBoxLayout(0), tappable, separator)
+func (s *articleRowState) updateReadIndicator(read bool) {
+	if s.indicator == nil {
+		return
+	}
+	if read {
+		s.indicator.Hide()
+		return
+	}
+	s.indicator.Show()
+}
+
+type articleRowLayout struct {
+	state *articleRowState
+}
+
+func (l *articleRowLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	if len(objects) < 2 || size.Width <= 0 {
+		return
+	}
+	l.state.rebuild(size.Width)
+
+	row := objects[0]
+	rowHeight := row.MinSize().Height
+	row.Move(fyne.NewPos(0, 0))
+	row.Resize(fyne.NewSize(size.Width, rowHeight))
+
+	separator := objects[1].(*canvas.Rectangle)
+	separator.SetMinSize(fyne.NewSize(size.Width, 1))
+	separator.Move(fyne.NewPos(0, rowHeight))
+	separator.Resize(fyne.NewSize(size.Width, 1))
+}
+
+func (l *articleRowLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	if len(objects) == 0 {
+		return fyne.Size{}
+	}
+	return fyne.NewSize(0, objects[0].MinSize().Height+1)
 }
 
 func articleContextMenu(link string, open, copyLink func(string), readChanged ...func(bool)) *fyne.Menu {
@@ -86,12 +164,15 @@ func articleContextMenu(link string, open, copyLink func(string), readChanged ..
 		return nil
 	}
 	openItem := fyne.NewMenuItem("Abrir no navegador", func() { open(link) })
+	openItem.Icon = iconForAction(iconExternalLink, currentThemeVariant())
 	openItem.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyReturn}
 	copyItem := fyne.NewMenuItem("Copiar link", func() { copyLink(link) })
+	copyItem.Icon = iconForAction(iconCopyLink, currentThemeVariant())
 	copyItem.Shortcut = &desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: fyne.KeyModifierShortcutDefault}
 	readItem := fyne.NewMenuItem("", nil)
 	var updateReadItem func(bool)
 	updateReadItem = func(isRead bool) {
+		readItem.Icon = iconForAction(iconReadState, currentThemeVariant())
 		if isRead {
 			readItem.Label = "Marcar como não lida"
 		} else {

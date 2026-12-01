@@ -10,8 +10,8 @@ func ActivateApp() {}
 // MarkTrayIconTemplate is a no-op outside macOS.
 func MarkTrayIconTemplate() {}
 
-// StartPopoverPositioner is a no-op outside macOS.
-func StartPopoverPositioner(fyne.Window) {}
+// StartPopoverPositioner leaves the app's preferred size unchanged without native screen metrics.
+func StartPopoverPositioner(fyne.Window, func(fyne.Size)) {}
 
 // ResolveSemanticPalette reports that native semantic colors are unavailable.
 func ResolveSemanticPalette(bool) (SemanticPalette, bool) { return SemanticPalette{}, false }

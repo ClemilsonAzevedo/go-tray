@@ -16,8 +16,9 @@ const (
 
 // Commands exposes actions available to the app shell.
 type Commands struct {
-	Refresh      func()
-	OpenSettings func()
+	Refresh            func()
+	OpenSettings       func()
+	CopyHoveredArticle func()
 }
 
 // Content creates the main news panel and its app-shell commands.
@@ -42,10 +43,13 @@ func observeTheme(a fyne.App, onChange func(fyne.ThemeVariant)) {
 	})
 }
 
-// PopoverSize returns the fixed size used by the tray window.
-func PopoverSize() fyne.Size {
+// PreferredPopoverSize returns the target size used when the display has enough space.
+func PreferredPopoverSize() fyne.Size {
 	return fyne.NewSize(popoverWidth, popoverHeight)
 }
+
+// PopoverSize is kept as an alias for the original preferred-size accessor.
+func PopoverSize() fyne.Size { return PreferredPopoverSize() }
 
 func metadataText(text string, role typographyRole, colorName fyne.ThemeColorName) *canvas.Text {
 	return metadataTextForVariant(text, role, colorName, currentThemeVariant())

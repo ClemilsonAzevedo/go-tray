@@ -7,6 +7,7 @@ import (
 	"fyne.io/fyne/v2/canvas"
 	fyneTest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
 
@@ -63,6 +64,41 @@ func TestArticleContextMenuOpensAndCopiesValidatedLink(t *testing.T) {
 	for _, invalid := range []string{"file:///tmp/article", "https:///missing-host", "not a URL"} {
 		if got := articleContextMenu(invalid, func(string) {}, func(string) {}); got != nil {
 			t.Errorf("invalid link %q should not have a context menu", invalid)
+		}
+	}
+}
+
+func TestArticleContextMenuUsesRoomyVisualStyle(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	menu := articleContextMenu("https://example.com/article", func(string) {}, func(string) {})
+	for _, index := range []int{0, 1, 3} {
+		if menu.Items[index].Icon == nil {
+			t.Errorf("article menu action %q has no icon", menu.Items[index].Label)
+		}
+	}
+
+	popup := widget.NewMenu(menu)
+	label := canvas.NewText(menu.Items[0].Label, app.Settings().Theme().Color(theme.ColorNameForeground, theme.VariantLight))
+	label.TextSize = app.Settings().Theme().Size(theme.SizeNameText)
+	wantHeight := label.MinSize().Height + 2*8
+	if got := popup.Items[0].MinSize().Height; got != wantHeight {
+		t.Errorf("article menu action height = %v, want roomy row height %v", got, wantHeight)
+	}
+	for _, size := range []struct {
+		name fyne.ThemeSizeName
+		want float32
+	}{
+		{theme.SizeNameText, 14},
+		{theme.SizeNameInlineIcon, 22},
+		{theme.SizeNamePadding, 6},
+		{theme.SizeNameInnerPadding, 8},
+		{theme.SizeNameMenuRadius, 8},
+	} {
+		if got := app.Settings().Theme().Size(size.name); got != size.want {
+			t.Errorf("article menu style size %q = %v, want %v", size.name, got, size.want)
 		}
 	}
 }
@@ -136,7 +172,8 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 
 	const link = "https://example.com/article"
 	var opened string
-	row := articleRowForVariant(news.Article{Link: link, Title: "Story"}, func(value string) { opened = value }, theme.VariantLight)
+	copyFeedback := 0
+	row := articleRowForVariant(news.Article{Link: link, Title: "Story"}, func(value string) { opened = value }, theme.VariantLight, func() { copyFeedback++ })
 	container, ok := row.(*fyne.Container)
 	if !ok || len(container.Objects) != 2 {
 		t.Fatalf("article row = %#v, want tappable content and separator only", row)
@@ -154,6 +191,9 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 	item.contextMenu.Items[1].Action()
 	if got := app.Clipboard().Content(); got != link {
 		t.Errorf("copied link = %q, want %q", got, link)
+	}
+	if copyFeedback != 1 {
+		t.Errorf("copy feedback callback count = %d, want 1", copyFeedback)
 	}
 	if got := row.MinSize().Height; got != rowHeight {
 		t.Errorf("row height after context actions = %v, want unchanged height %v", got, rowHeight)

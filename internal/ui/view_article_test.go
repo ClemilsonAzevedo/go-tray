@@ -23,8 +23,8 @@ func TestArticleRowsUseNaturalHeightsAndSubtleSeparators(t *testing.T) {
 		Summary: strings.Repeat("A long summary that must fit in two lines ", 12),
 	}, func(string) {})
 
-	if got, want := short.MinSize().Width, float32(articleRowWidth); got != want {
-		t.Errorf("row width = %v, want %v", got, want)
+	if got := short.MinSize().Width; got != 0 {
+		t.Errorf("row minimum width = %v, want width to be provided by the scroll layout", got)
 	}
 	if short.MinSize().Height >= long.MinSize().Height {
 		t.Errorf("short row height = %v, want less than long row height %v", short.MinSize().Height, long.MinSize().Height)
@@ -52,6 +52,43 @@ func TestArticleRowsUseNaturalHeightsAndSubtleSeparators(t *testing.T) {
 	}
 }
 
+func TestArticleRowsAdaptTextAndSeparatorsToAvailableWidth(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	article := news.Article{
+		Source:  strings.Repeat("Notícias internacionais ", 12),
+		Title:   strings.Repeat("Notícias de ação: educação, café e inovação ", 12),
+		Summary: strings.Repeat("Resumo: informação útil, edição e análise ", 12),
+	}
+	for _, width := range []float32{180, 380, 520} {
+		row := articleRowForVariant(article, func(string) {}, theme.VariantLight).(*fyne.Container)
+		row.Resize(fyne.NewSize(width, 500))
+		row.Refresh()
+
+		if minWidth := row.MinSize().Width; minWidth > width {
+			t.Errorf("row minimum width at %v = %v, want it to fit the allocated width", width, minWidth)
+		}
+		separator := row.Objects[1].(*canvas.Rectangle)
+		if separatorWidth := separator.MinSize().Width; separatorWidth > width {
+			t.Errorf("separator width at %v = %v, want it to fit the row", width, separatorWidth)
+		}
+
+		textWidth := width - 2*articleRowHorizontalPadding
+		titleWidth := textWidth - articleExternalIconSize - articleExternalIconSpacing
+		for _, text := range findCanvasTexts(row) {
+			if text.TextSize == typographyArticleTitle.size && text.TextStyle == typographyArticleTitle.style {
+				if measured := measuredTextWidth(text.Text, text.TextSize, text.TextStyle); measured > titleWidth {
+					t.Errorf("title line at row width %v measures %v, exceeds available %v: %q", width, measured, titleWidth, text.Text)
+				}
+			} else if measured := measuredTextWidth(text.Text, text.TextSize, text.TextStyle); measured > textWidth {
+				t.Errorf("article text line at row width %v measures %v, exceeds available %v: %q", width, measured, textWidth, text.Text)
+			}
+		}
+	}
+}
+
 func TestArticleTextClampsAtTwoLines(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
@@ -59,7 +96,8 @@ func TestArticleTextClampsAtTwoLines(t *testing.T) {
 
 	style := typographyArticleTitle.style
 	text := strings.Repeat("Notícias de ação: educação, café e inovação ", 12)
-	got := clampTextLines(text, articleTitleTextWidth, 2, typographyArticleTitle.size, style)
+	const titleWidth = 200
+	got := clampTextLines(text, titleWidth, 2, typographyArticleTitle.size, style)
 	lines := strings.Split(got, "\n")
 	if len(lines) > 2 {
 		t.Fatalf("clamped title has %d lines, want at most 2: %q", len(lines), got)
@@ -68,8 +106,8 @@ func TestArticleTextClampsAtTwoLines(t *testing.T) {
 		t.Fatalf("long title should end in an ellipsis, got %q", got)
 	}
 	for _, line := range lines {
-		if width := measuredTextWidth(line, typographyArticleTitle.size, style); width > articleTitleTextWidth {
-			t.Errorf("line width = %v, exceeds %v: %q", width, articleTitleTextWidth, line)
+		if width := measuredTextWidth(line, typographyArticleTitle.size, style); width > titleWidth {
+			t.Errorf("line width = %v, exceeds %v: %q", width, titleWidth, line)
 		}
 	}
 }
@@ -85,6 +123,8 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 		Summary: strings.Repeat("Resumo: informação útil, edição e análise ", 12),
 	}, func(string) {})
 	wrapper := row.(*fyne.Container)
+	rowWidth := PopoverSize().Width - 2*articleListHorizontalPadding
+	textWidth := rowWidth - 2*articleRowHorizontalPadding
 	card := wrapper.Objects[0].(*tappable).content.(*fyne.Container)
 	paddedContent := card.Objects[1].(*fyne.Container)
 	body := paddedContent.Objects[0].(*fyne.Container)
@@ -95,9 +135,9 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	maxWidths := map[string]float32{
-		"source":      articleTextWidth - header.Objects[2].(*canvas.Text).MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize,
-		"title":       articleTitleTextWidth,
-		"description": articleTextWidth,
+		"source":      textWidth - header.Objects[2].(*canvas.Text).MinSize().Width - 2*articleHeaderSpacing - articleMetadataDotSize,
+		"title":       textWidth - articleExternalIconSize - articleExternalIconSpacing,
+		"description": textWidth,
 	}
 	if got, want := fields["source"].MinSize().Width, maxWidths["source"]; got != want {
 		t.Errorf("source flex width = %v, want remaining header width %v", got, want)
@@ -294,4 +334,20 @@ func findCanvasImage(object fyne.CanvasObject) *canvas.Image {
 		return findCanvasImage(current.content)
 	}
 	return nil
+}
+
+func findCanvasTexts(object fyne.CanvasObject) []*canvas.Text {
+	if text, ok := object.(*canvas.Text); ok {
+		return []*canvas.Text{text}
+	}
+	var texts []*canvas.Text
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			texts = append(texts, findCanvasTexts(child)...)
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		texts = append(texts, findCanvasTexts(current.content)...)
+	}
+	return texts
 }

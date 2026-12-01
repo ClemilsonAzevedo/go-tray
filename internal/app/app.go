@@ -28,7 +28,7 @@ func Run() {
 	}
 
 	w := drv.CreateSplashWindow()
-	w.Resize(ui.PopoverSize())
+	w.Resize(ui.PreferredPopoverSize())
 	w.SetFixedSize(true)
 	w.SetPadded(false)
 	content, commands := ui.Content(a, news.NewClient())
@@ -48,7 +48,9 @@ func Run() {
 		func() {
 			w.Show()
 			w.Hide()
-			native.StartPopoverPositioner(w)
+			native.StartPopoverPositioner(w, func(available fyne.Size) {
+				w.Resize(popoverSizeWithin(ui.PreferredPopoverSize(), available))
+			})
 		},
 	)
 	a.Run()
@@ -63,6 +65,7 @@ func windowShortcutBindings(commands ui.Commands, quit func(), modifier fyne.Key
 	return []shortcutBinding{
 		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyR, Modifier: modifier}, action: commands.Refresh},
 		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: modifier}, action: commands.OpenSettings},
+		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: modifier}, action: commands.CopyHoveredArticle},
 		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyQ, Modifier: modifier}, action: quit},
 	}
 }

@@ -194,101 +194,66 @@ static void popoverInit(uintptr_t p) {
   }
 }
 
-// Retorna a altura da Dock sempre como se ela estivesse visível.
-// Quando a Dock está com auto-hide, visibleFrame só desconta ~4pt.
-// Nesse caso lemos tilesize (+ largesize se magnification estiver ligado).
-static CGFloat dockHeightAlways(NSScreen *screen) {
-  if (!screen) return 0;
+static NSScreen *popoverScreenAtPoint(NSPoint point) {
+  for (NSScreen *screen in [NSScreen screens]) {
+    if (NSPointInRect(point, screen.frame)) return screen;
+  }
+  return [NSScreen mainScreen];
+}
 
-  NSRect frame = screen.frame;
+static NSRect popoverAvailableRect(NSScreen *screen) {
+  if (!screen) return NSZeroRect;
+
   NSRect visible = screen.visibleFrame;
+  // NSScreen geometry and Fyne's macOS window sizes both use points.
+  CGFloat margin = 12.0;
+  CGFloat minX = NSMinX(visible) + margin;
+  CGFloat maxX = NSMaxX(visible) - margin;
+  CGFloat minY = NSMinY(visible) + margin;
+  CGFloat maxY = NSMaxY(visible) - margin;
+  if (maxX < minX) maxX = minX;
+  if (maxY < minY) maxY = minY;
 
-  CGFloat current = 0;
+  return NSMakeRect(minX, minY, maxX - minX, maxY - minY);
+}
 
-  // Dock embaixo
-  if (visible.origin.y > frame.origin.y + 0.5) {
-    current = visible.origin.y - frame.origin.y;
+static void popoverUsableSize(double *width, double *height) {
+  @try {
+    NSScreen *screen = popoverScreenAtPoint([NSEvent mouseLocation]);
+    NSRect available = popoverAvailableRect(screen);
+    *width = NSWidth(available);
+    *height = NSHeight(available);
+  } @catch (NSException *e) {
+    *width = 0;
+    *height = 0;
+    NSLog(@"look-news: popoverUsableSize: %@", e);
   }
-  // Dock na esquerda
-  else if (visible.origin.x > frame.origin.x + 0.5) {
-    current = visible.origin.x - frame.origin.x;
-  }
-  // Dock na direita
-  else if (visible.size.width < frame.size.width - 0.5) {
-    current = frame.size.width - visible.size.width;
-  }
-
-  // Se a diferença for pequena → Dock está escondida
-  if (current < 25.0) {
-    NSUserDefaults *defaults = [[NSUserDefaults alloc] initWithSuiteName:@"com.apple.dock"];
-    CGFloat tile = [defaults doubleForKey:@"tilesize"];
-    if (tile < 16.0) tile = 48.0; // fallback seguro
-
-    if ([defaults boolForKey:@"magnification"]) {
-      CGFloat large = [defaults doubleForKey:@"largesize"];
-      if (large > tile) {
-        tile = (tile + large) * 0.5; // média razoável
-      }
-    }
-
-    // padding vertical típico da Dock
-    return tile + 16.0;
-  }
-
-  return current;
 }
 
 static void popoverPlace(uintptr_t p) {
   @try {
     NSWindow *w = (NSWindow *)p;
     NSPoint mouse = [NSEvent mouseLocation]; // origem canto inferior esquerdo
-
-    // Tela sob o mouse
-    NSScreen *scr = nil;
-    for (NSScreen *s in [NSScreen screens]) {
-      if (NSPointInRect(mouse, s.frame)) {
-        scr = s;
-        break;
-      }
-    }
-    if (!scr) scr = [NSScreen mainScreen];
-
-    NSRect frame = scr.frame;
-    NSRect visible = scr.visibleFrame;
+    NSScreen *scr = popoverScreenAtPoint(mouse);
+    NSRect available = popoverAvailableRect(scr);
     NSRect wf = w.frame;
 
-    CGFloat gap = 36;      // um pouco mais de espaço abaixo da barra
-    CGFloat margin = 12;
-    CGFloat dockH = dockHeightAlways(scr);
+    CGFloat gap = 36;
 
-    // X: centralizado no mouse, limitado à área visível
+    // Centraliza no mouse e limita a janela à área útil do monitor.
     CGFloat x = mouse.x - wf.size.width / 2.0;
-    x = MAX(NSMinX(visible) + margin, MIN(x, NSMaxX(visible) - wf.size.width - margin));
+    x = MAX(NSMinX(available), MIN(x, NSMaxX(available) - wf.size.width));
 
-    CGFloat y;
+    CGFloat minY = NSMinY(available);
+    CGFloat maxY = NSMaxY(available) - wf.size.height;
+    CGFloat desiredY;
 
-    // Mouse na metade superior da tela → abre abaixo da barra de menus
-    if (mouse.y > NSMidY(frame)) {
-      // Usamos o topo da área visível (já desconta a menu bar)
-      // e ainda empurramos um pouco mais para baixo
-      y = NSMaxY(visible) - wf.size.height - gap;
-
-      // Garante que nunca invada a área da Dock (mesmo quando escondida)
-      CGFloat minY = NSMinY(frame) + dockH + 8;
-      if (y < minY) {
-        y = minY;
-      }
+    if (mouse.y > NSMidY(scr.frame)) {
+      desiredY = maxY - gap;
     } else {
-      // Mouse embaixo → abre acima da Dock
-      y = NSMinY(visible) + gap;
-
-      // Se a Dock estiver escondida, visible.minY é quase 0.
-      // Forçamos a altura real da Dock.
-      CGFloat minY = NSMinY(frame) + dockH + gap;
-      if (y < minY) {
-        y = minY;
-      }
+      desiredY = minY + gap;
     }
+    CGFloat y = MAX(minY, MIN(desiredY, maxY));
 
     [w setFrameOrigin:NSMakePoint(x, y)];
     [NSApp activateIgnoringOtherApps:YES];
@@ -338,6 +303,12 @@ func nativePlace(ctx any) {
 	if p := nsWindowOf(ctx); p != 0 {
 		C.popoverPlace(C.uintptr_t(p))
 	}
+}
+
+func nativePopoverAvailableSize() fyne.Size {
+	var width, height C.double
+	C.popoverUsableSize(&width, &height)
+	return fyne.NewSize(float32(width), float32(height))
 }
 
 // ResolveSemanticPalette snapshots AppKit colors for Aqua or Dark Aqua.
@@ -415,7 +386,7 @@ const (
 	popoverOpenPollInterval = 40 * time.Millisecond
 )
 
-func StartPopoverPositioner(w fyne.Window) {
+func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size)) {
 	nw, ok := w.(driver.NativeWindow)
 	if !ok {
 		return
@@ -451,6 +422,9 @@ func StartPopoverPositioner(w fyne.Window) {
 									wasVisible = false
 									visibleNow = false
 									return
+								}
+								if onShow != nil {
+									onShow(nativePopoverAvailableSize())
 								}
 								nativePlace(ctx)
 								shownAt = time.Now()

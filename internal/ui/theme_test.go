@@ -244,8 +244,8 @@ func TestPrimaryActionUsesPeachWithReadableForeground(t *testing.T) {
 	}
 }
 
-func TestThemeUses18PointInlineIcons(t *testing.T) {
-	if got, want := NewTheme().Size(theme.SizeNameInlineIcon), float32(18); got != want {
+func TestThemeUses22PointInlineIcons(t *testing.T) {
+	if got, want := NewTheme().Size(theme.SizeNameInlineIcon), float32(22); got != want {
 		t.Errorf("inline icon size = %v, want %v points", got, want)
 	}
 }
@@ -308,8 +308,40 @@ func TestThemeUsesBrandAccentForHoverInBothVariants(t *testing.T) {
 }
 
 func TestThemeUsesNativePopupMenuCornerRadius(t *testing.T) {
-	if got, want := NewTheme().Size(theme.SizeNameMenuRadius), float32(12); got != want {
+	if got, want := NewTheme().Size(theme.SizeNameMenuRadius), float32(8); got != want {
 		t.Errorf("menu corner radius = %v, want %v points", got, want)
+	}
+}
+
+func TestThemeUnifiesArticleMenuSurfaceAndHighlight(t *testing.T) {
+	look := NewTheme()
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		menuBackground := color.NRGBAModel.Convert(look.Color(theme.ColorNameMenuBackground, variant)).(color.NRGBA)
+		controlBackground := color.NRGBAModel.Convert(look.Color(theme.ColorNameInputBackground, variant)).(color.NRGBA)
+		if menuBackground != controlBackground {
+			t.Errorf("menu background for variant %v = %v, want shared control surface %v", variant, menuBackground, controlBackground)
+		}
+
+		focus := color.NRGBAModel.Convert(look.Color(theme.ColorNameFocus, variant)).(color.NRGBA)
+		wantFocus := brandAccentTint(variant, 0x70)
+		if focus != wantFocus {
+			t.Errorf("menu focus for variant %v = %v, want subtle brand highlight %v", variant, focus, wantFocus)
+		}
+	}
+
+	for _, size := range []struct {
+		name fyne.ThemeSizeName
+		want float32
+	}{
+		{theme.SizeNameText, 14},
+		{theme.SizeNameInlineIcon, 22},
+		{theme.SizeNamePadding, 6},
+		{theme.SizeNameInnerPadding, 8},
+		{theme.SizeNameMenuRadius, 8},
+	} {
+		if got := look.Size(size.name); got != size.want {
+			t.Errorf("menu style size %q = %v, want %v", size.name, got, size.want)
+		}
 	}
 }
 

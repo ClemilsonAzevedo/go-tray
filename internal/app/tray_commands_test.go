@@ -47,11 +47,12 @@ func TestTrayMenuExposesNewsCommandsAndQuit(t *testing.T) {
 func TestWindowShortcutBindingsUseConventionalCommands(t *testing.T) {
 	var actions []string
 	bindings := windowShortcutBindings(ui.Commands{
-		Refresh:      func() { actions = append(actions, "refresh") },
-		OpenSettings: func() { actions = append(actions, "settings") },
+		Refresh:            func() { actions = append(actions, "refresh") },
+		OpenSettings:       func() { actions = append(actions, "settings") },
+		CopyHoveredArticle: func() { actions = append(actions, "copy") },
 	}, func() { actions = append(actions, "quit") }, fyne.KeyModifierSuper)
 
-	wantKeys := []fyne.KeyName{fyne.KeyR, fyne.KeyComma, fyne.KeyQ}
+	wantKeys := []fyne.KeyName{fyne.KeyR, fyne.KeyComma, fyne.KeyC, fyne.KeyQ}
 	if len(bindings) != len(wantKeys) {
 		t.Fatalf("shortcut binding count = %d, want %d", len(bindings), len(wantKeys))
 	}
@@ -64,7 +65,7 @@ func TestWindowShortcutBindingsUseConventionalCommands(t *testing.T) {
 		}
 		binding.action()
 	}
-	if got, want := actions, []string{"refresh", "settings", "quit"}; !slices.Equal(got, want) {
+	if got, want := actions, []string{"refresh", "settings", "copy", "quit"}; !slices.Equal(got, want) {
 		t.Errorf("shortcut actions = %v, want %v", got, want)
 	}
 	if _, ok := any(bindings[0].shortcut).(fyne.Shortcut); !ok {
