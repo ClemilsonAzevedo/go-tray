@@ -23,15 +23,11 @@ func aboutContent(app fyne.App) *aboutView {
 		version: canvas.NewText("versão "+appVersion, systemColorForVariant(theme.ColorNameDisabled, variant)),
 		icon:    widget.NewIcon(themeIcon(variant, icEyePeachLight, icEyePeach)),
 	}
-	view.name.TextSize = 20
-	view.name.TextStyle = fyne.TextStyle{Bold: true}
-	view.version.TextSize = 12
-	description := widget.NewLabelWithStyle(
-		"Agregador de notícias direto na sua barra de menu.",
-		fyne.TextAlignCenter, fyne.TextStyle{},
-	)
+	applyTypography(view.name, typographyScreenTitle)
+	applyTypography(view.version, typographyMetadata)
+	description := labelWithTypography("Agregador de notícias direto na sua barra de menu.", fyne.TextAlignCenter, typographyArticleSummary)
 	description.Wrapping = fyne.TextWrapWord
-	credit := widget.NewLabelWithStyle("© 2026 Clemilson de Azevedo", fyne.TextAlignCenter, fyne.TextStyle{})
+	credit := labelWithTypography("© 2026 Clemilson de Azevedo", fyne.TextAlignCenter, typographyMetadata)
 
 	view.content = container.NewPadded(
 		container.NewVBox(

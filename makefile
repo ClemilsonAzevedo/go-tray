@@ -12,7 +12,7 @@ AIR_CONFIG     ?= .air.toml
 FYNE           ?= fyne
 
 .PHONY: help setup tools install-air install-fyne require-fyne run run-once build build-release \
-	test test-race cover cover-html vet fmt tidy tidy-check check verify \
+	test test-accessibility test-race cover cover-html vet fmt tidy tidy-check check verify \
 	package package-darwin package-linux package-windows package-all install-app clean
 
 ##@ Look News · comandos
@@ -55,6 +55,9 @@ build-release: ## Compila um binário otimizado e sem símbolos de depuração
 
 test: ## Executa os testes de todos os pacotes
 	go test ./...
+
+test-accessibility: ## Executa os testes com a implementação inicial de acessibilidade do Fyne
+	go test -tags accessibility ./...
 
 test-race: ## Executa os testes com o detector de condições de corrida
 	go test -race ./...

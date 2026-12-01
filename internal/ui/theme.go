@@ -2,23 +2,94 @@ package ui
 
 import (
 	"image/color"
+	"math"
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/theme"
+	"github.com/clemilsonazevedo/look-news/go-tray/internal/native"
 )
 
-type lookTheme struct{}
+type semanticColors struct {
+	background          color.Color
+	controlBackground   color.Color
+	foreground          color.Color
+	secondaryForeground color.Color
+	tertiaryForeground  color.Color
+	disabled            color.Color
+	separator           color.Color
+	selection           color.Color
+	success             color.Color
+	warning             color.Color
+	error               color.Color
+}
+
+type typographyRole struct {
+	sizeName fyne.ThemeSizeName
+	size     float32
+	style    fyne.TextStyle
+}
+
+type lookTheme struct {
+	light semanticColors
+	dark  semanticColors
+}
 
 const (
 	articleAccentColorName            fyne.ThemeColorName = "lookNewsArticleAccent"
 	articleSummaryColorName           fyne.ThemeColorName = "lookNewsArticleSummary"
 	articleMetadataSecondaryColorName fyne.ThemeColorName = "lookNewsMetadataSecondary"
 	articleMetadataTertiaryColorName  fyne.ThemeColorName = "lookNewsMetadataTertiary"
+	articleSeparatorColorName         fyne.ThemeColorName = "lookNewsArticleSeparator"
 	statusMetadataColorName           fyne.ThemeColorName = "lookNewsStatusMetadata"
 )
 
+const (
+	typographyScreenTitleSizeName    fyne.ThemeSizeName = "lookNewsScreenTitle"
+	typographyArticleTitleSizeName   fyne.ThemeSizeName = "lookNewsArticleTitle"
+	typographyArticleSummarySizeName fyne.ThemeSizeName = "lookNewsArticleSummary"
+	typographyMetadataSizeName       fyne.ThemeSizeName = "lookNewsTypographyMetadata"
+	typographyStateSizeName          fyne.ThemeSizeName = "lookNewsTypographyState"
+	largerTextPreference                                = "larger-text"
+	largerTextScale                  float32            = 1.2
+)
+
+var (
+	typographyScreenTitle    = typographyRole{sizeName: typographyScreenTitleSizeName, size: 17, style: fyne.TextStyle{Bold: true}}
+	typographyArticleTitle   = typographyRole{sizeName: typographyArticleTitleSizeName, size: 13, style: fyne.TextStyle{Bold: true}}
+	typographyArticleSummary = typographyRole{sizeName: typographyArticleSummarySizeName, size: 11}
+	typographyMetadata       = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
+	typographyState          = typographyRole{sizeName: typographyStateSizeName, size: 12}
+)
+
 // NewTheme returns the system-adaptive Fyne theme with slightly roomier spacing.
-func NewTheme() fyne.Theme { return lookTheme{} }
+func NewTheme() fyne.Theme {
+	light, _ := native.ResolveSemanticPalette(false)
+	dark, _ := native.ResolveSemanticPalette(true)
+	return newLookTheme(light, dark)
+}
+
+func newLookTheme(light, dark native.SemanticPalette) lookTheme {
+	return lookTheme{
+		light: semanticColorsFromNative(light),
+		dark:  semanticColorsFromNative(dark),
+	}
+}
+
+func semanticColorsFromNative(palette native.SemanticPalette) semanticColors {
+	return semanticColors{
+		background:          palette.Background,
+		controlBackground:   palette.ControlBackground,
+		foreground:          palette.Foreground,
+		secondaryForeground: palette.SecondaryForeground,
+		tertiaryForeground:  palette.TertiaryForeground,
+		disabled:            palette.Disabled,
+		separator:           palette.Separator,
+		selection:           palette.Selection,
+		success:             palette.Success,
+		warning:             palette.Warning,
+		error:               palette.Error,
+	}
+}
 
 func themeIcon(variant fyne.ThemeVariant, light, dark fyne.Resource) fyne.Resource {
 	if variant == theme.VariantLight {
@@ -27,44 +98,63 @@ func themeIcon(variant fyne.ThemeVariant, light, dark fyne.Resource) fyne.Resour
 	return dark
 }
 
-func (lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color {
+	colors := t.light
+	if v == theme.VariantDark {
+		colors = t.dark
+	}
+	semanticColor := func(value color.Color, fallback fyne.ThemeColorName) color.Color {
+		if value != nil {
+			return value
+		}
+		return theme.DefaultTheme().Color(fallback, v)
+	}
+
 	switch n {
 	case theme.ColorNamePrimary:
-		if v == theme.VariantLight {
-			return color.NRGBA{R: 0xE8, G: 0xAA, B: 0x90, A: 0xFF}
-		}
-		return color.NRGBA{R: 0xED, G: 0xB2, B: 0x99, A: 0xFF}
+		return brandAccent(v)
+	case theme.ColorNameHover:
+		return brandAccentTint(v, 0x70)
+	case theme.ColorNameFocus:
+		return brandAccentTint(v, 0x70)
+	case theme.ColorNameMenuBackground:
+		return semanticColor(colors.controlBackground, theme.ColorNameInputBackground)
 	case theme.ColorNameForegroundOnPrimary:
 		return color.NRGBA{R: 0x2B, G: 0x22, B: 0x1E, A: 0xFF}
+	case theme.ColorNameBackground:
+		return semanticColor(colors.background, theme.ColorNameBackground)
+	case theme.ColorNameInputBackground:
+		return semanticColor(colors.controlBackground, theme.ColorNameInputBackground)
+	case theme.ColorNameForeground:
+		return semanticColor(colors.foreground, theme.ColorNameForeground)
+	case theme.ColorNameDisabled:
+		return semanticColor(colors.disabled, theme.ColorNameDisabled)
+	case theme.ColorNameSeparator:
+		return semanticColor(colors.separator, theme.ColorNameSeparator)
+	case theme.ColorNameSelection:
+		return semanticColor(colors.selection, theme.ColorNameSelection)
+	case theme.ColorNameSuccess:
+		return semanticColor(colors.success, theme.ColorNameSuccess)
+	case theme.ColorNameWarning:
+		return semanticColor(colors.warning, theme.ColorNameWarning)
+	case theme.ColorNameError:
+		return mutedErrorColor(semanticColor(colors.error, theme.ColorNameError), v)
 	case theme.ColorNameShadow:
 		return color.Transparent
 	case theme.ColorNameScrollBar:
 		return color.Transparent
 	case articleAccentColorName:
-		if v == theme.VariantLight {
-			return color.NRGBA{R: 0xE8, G: 0xAA, B: 0x90, A: 0xFF}
-		}
-		return color.NRGBA{R: 0xED, G: 0xB2, B: 0x99, A: 0xFF}
+		return brandAccent(v)
 	case articleSummaryColorName:
-		if v == theme.VariantDark {
-			return color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x99}
-		}
-		return color.NRGBA{A: 0x8C}
+		return semanticColor(colors.secondaryForeground, theme.ColorNameForeground)
 	case articleMetadataSecondaryColorName:
-		if v == theme.VariantDark {
-			return color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x99}
-		}
-		return color.NRGBA{R: 0x63, G: 0x5B, B: 0x55, A: 0xFF}
+		return semanticColor(colors.secondaryForeground, theme.ColorNameForeground)
 	case articleMetadataTertiaryColorName:
-		if v == theme.VariantDark {
-			return color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x61}
-		}
-		return color.NRGBA{A: 0x59}
+		return semanticColor(colors.tertiaryForeground, theme.ColorNameForeground)
+	case articleSeparatorColorName:
+		return semanticColor(colors.separator, theme.ColorNameSeparator)
 	case statusMetadataColorName:
-		if v == theme.VariantDark {
-			return color.NRGBA{R: 0xFF, G: 0xFF, B: 0xFF, A: 0x61}
-		}
-		return color.NRGBA{R: 0x78, G: 0x70, B: 0x6A, A: 0xFF}
+		return semanticColor(colors.secondaryForeground, theme.ColorNameForeground)
 	}
 	return theme.DefaultTheme().Color(n, v)
 }
@@ -79,14 +169,121 @@ func (lookTheme) Icon(n fyne.ThemeIconName) fyne.Resource {
 
 func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	switch n {
+	case typographyScreenTitleSizeName:
+		return typographySize(typographyScreenTitle)
+	case typographyArticleTitleSizeName:
+		return typographySize(typographyArticleTitle)
+	case typographyArticleSummarySizeName:
+		return typographySize(typographyArticleSummary)
+	case typographyMetadataSizeName:
+		return typographySize(typographyMetadata)
+	case typographyStateSizeName:
+		return typographySize(typographyState)
 	case theme.SizeNameText:
-		return 12
+		return 14 * currentTypographyScale()
 	case theme.SizeNamePadding:
-		return 7
+		return 6
 	case theme.SizeNameInnerPadding:
-		return 7
+		return 8
+	case theme.SizeNameInlineIcon:
+		return 22
+	case theme.SizeNameMenuRadius:
+		return 8
 	}
 	return theme.DefaultTheme().Size(n)
+}
+
+func currentTypographyScale() float32 {
+	if app := fyne.CurrentApp(); app != nil && app.Preferences().Bool(largerTextPreference) {
+		return largerTextScale
+	}
+	return 1
+}
+
+func typographySize(role typographyRole) float32 {
+	return role.size * currentTypographyScale()
+}
+
+func brandAccent(variant fyne.ThemeVariant) color.Color {
+	if variant == theme.VariantLight {
+		return color.NRGBA{R: 0xE8, G: 0xAA, B: 0x90, A: 0xFF}
+	}
+	return color.NRGBA{R: 0xED, G: 0xB2, B: 0x99, A: 0xFF}
+}
+
+func brandAccentTint(variant fyne.ThemeVariant, alpha uint8) color.NRGBA {
+	accent := color.NRGBAModel.Convert(brandAccent(variant)).(color.NRGBA)
+	accent.A = alpha
+	return accent
+}
+
+func mutedErrorColor(value color.Color, variant fyne.ThemeVariant) color.Color {
+	base := color.NRGBAModel.Convert(value).(color.NRGBA)
+	hue, saturation, lightness := rgbToHSL(float64(base.R)/0xFF, float64(base.G)/0xFF, float64(base.B)/0xFF)
+	hue = math.Mod(hue+8, 360)
+	saturation *= 0.55
+	if variant == theme.VariantDark {
+		lightness = max(lightness, 0.57)
+	} else {
+		lightness = min(lightness, 0.45)
+	}
+	red, green, blue := hslToRGB(hue, saturation, lightness)
+	return color.NRGBA{
+		R: uint8(math.Round(red * 0xFF)),
+		G: uint8(math.Round(green * 0xFF)),
+		B: uint8(math.Round(blue * 0xFF)),
+		A: base.A,
+	}
+}
+
+func rgbToHSL(red, green, blue float64) (hue, saturation, lightness float64) {
+	maxValue := max(red, green, blue)
+	minValue := min(red, green, blue)
+	delta := maxValue - minValue
+	lightness = (maxValue + minValue) / 2
+	if delta == 0 {
+		return 0, 0, lightness
+	}
+
+	if lightness > 0.5 {
+		saturation = delta / (2 - maxValue - minValue)
+	} else {
+		saturation = delta / (maxValue + minValue)
+	}
+	switch maxValue {
+	case red:
+		hue = (green - blue) / delta
+		if green < blue {
+			hue += 6
+		}
+	case green:
+		hue = (blue-red)/delta + 2
+	case blue:
+		hue = (red-green)/delta + 4
+	}
+	hue *= 60
+	return hue, saturation, lightness
+}
+
+func hslToRGB(hue, saturation, lightness float64) (red, green, blue float64) {
+	chroma := (1 - math.Abs(2*lightness-1)) * saturation
+	secondary := chroma * (1 - math.Abs(math.Mod(hue/60, 2)-1))
+	match := lightness - chroma/2
+	switch {
+	case hue < 60:
+		red, green = chroma, secondary
+	case hue < 120:
+		red, green = secondary, chroma
+	case hue < 180:
+		green, blue = chroma, secondary
+	case hue < 240:
+		green, blue = secondary, chroma
+	case hue < 300:
+		red, blue = secondary, chroma
+	default:
+		red, blue = chroma, secondary
+	}
+	return red + match, green + match, blue + match
 }
 
 func systemColor(name fyne.ThemeColorName) color.Color {
@@ -112,8 +309,6 @@ func textMain() color.Color { return systemColor(theme.ColorNameForeground) }
 
 func cardColor() color.Color { return systemColor(theme.ColorNameBackground) }
 
-func cardHoverColor() color.Color {
-	return color.NRGBA{R: 0xE9, G: 0xAD, B: 0x8D, A: 0x24}
-}
+func cardHoverColor() color.Color { return systemColor(theme.ColorNameHover) }
 
-func lineColor() color.Color { return systemColor(theme.ColorNameInputBorder) }
+func lineColor() color.Color { return systemColor(theme.ColorNameSeparator) }

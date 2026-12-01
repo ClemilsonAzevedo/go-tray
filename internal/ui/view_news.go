@@ -21,41 +21,58 @@ import (
 )
 
 type newsView struct {
-	app            fyne.App
-	client         news.Service
-	content        *fyne.Container
-	list           *fyne.Container
-	title          *canvas.Text
-	brandIcon      *widget.Icon
-	count          *canvas.Text
-	footerDot      *canvas.Text
-	updated        *canvas.Text
-	infoButton     *widget.Button
-	settingsButton *toolbarButton
-	settingsView   *sourcesView
-	separators     []*canvas.Rectangle
-	refreshButton  *toolbarButton
-	rendered       []news.Article
-	message        string
-	lastUpdated    time.Time
-	lastAttempt    time.Time
-	refreshID      uint64
-	entryAnimation *fyne.Animation
-	loading        bool
+	app               fyne.App
+	client            news.Service
+	content           *fyne.Container
+	list              *fyne.Container
+	title             *canvas.Text
+	brandIcon         *widget.Icon
+	count             *canvas.Text
+	footerDot         *canvas.Text
+	updated           *canvas.Text
+	infoButton        *toolbarButton
+	settingsButton    *toolbarButton
+	settingsView      *sourcesView
+	separators        []*canvas.Rectangle
+	refreshButton     *toolbarButton
+	refreshAction     func()
+	openSettings      func()
+	rendered          []news.Article
+	renderedIsError   bool
+	message           string
+	stateActionLabel  string
+	stateActionIcon   iconAction
+	stateAction       func()
+	lastUpdated       time.Time
+	lastAttempt       time.Time
+	messageColorName  fyne.ThemeColorName
+	refreshID         uint64
+	entryAnimation    *fyne.Animation
+	articleRows       []*tappable
+	articleStates     []*articleRowState
+	hoveredArticle    *tappable
+	copyFeedbackTimer *time.Timer
+	copyFeedbackID    uint64
+	copyPreviousText  string
+	copyPreviousColor color.Color
+	loading           bool
+	statusIsError     bool
+	motionReduced     func() bool
 }
 
 const (
-	articleEntryFadeDuration = 220 * time.Millisecond
-	articleEntryStagger      = 45 * time.Millisecond
+	articleEntryMaxAnimatedArticles = 4
+	articleEntryFadeDuration        = 180 * time.Millisecond
+	articleEntryStagger             = 24 * time.Millisecond
 )
 
-func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
+func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands) {
 	view := &newsView{
 		app:     a,
 		client:  client,
-		list:    container.New(layout.NewCustomPaddedVBoxLayout(4)),
-		count:   metadataText("0 artigos", 11, false, articleMetadataSecondaryColorName),
-		updated: metadataText("", 11, false, statusMetadataColorName),
+		list:    container.New(layout.NewCustomPaddedVBoxLayout(0)),
+		count:   metadataText("0 artigos", typographyMetadata, articleMetadataSecondaryColorName),
+		updated: metadataText("", typographyMetadata, statusMetadataColorName),
 	}
 	if updater, ok := client.(interface {
 		SetBackgroundUpdateHandler(func([]string, news.Response))
@@ -64,20 +81,23 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	}
 
 	view.title = canvas.NewText("look news", textMain())
-	view.title.TextSize = 14
-	view.title.TextStyle = fyne.TextStyle{Bold: true}
+	applyTypography(view.title, typographyScreenTitle)
 
-	view.refreshButton = newToolbarButton(icRefresh, false, view.refresh)
+	variant := a.Settings().ThemeVariant()
+	view.refreshAction = view.refresh
+	view.refreshButton = newToolbarButton(iconForAction(iconRefresh, variant), false, view.refreshAction, "Atualizar notícias")
 	view.refreshButton.setIconFrames(refreshIconFrames())
 	var navigator *pageNavigator
 	var settingsContent fyne.CanvasObject
-	view.settingsButton = newToolbarButton(icSettings, false, func() {
+	openSettings := func() {
 		if navigator == nil || settingsContent == nil {
 			return
 		}
 		view.settingsView.rebuildSources()
 		navigator.navigate(settingsContent, true)
-	})
+	}
+	view.openSettings = openSettings
+	view.settingsButton = newToolbarButton(iconForAction(iconSettings, variant), false, view.openSettings, "Configurações")
 	view.brandIcon = widget.NewIcon(themeIcon(a.Settings().ThemeVariant(), icEyeLight, icEye))
 	brand := container.New(layout.NewCustomPaddedHBoxLayout(6),
 		container.New(layout.NewCustomPaddedLayout(4, 0, 0, 0),
@@ -93,8 +113,8 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 		container.New(layout.NewCustomPaddedHBoxLayout(0), brand, layout.NewSpacer(), actions),
 	)
 
-	view.footerDot = metadataText("·", 11, false, statusMetadataColorName)
-	view.infoButton = iconButton(themeIcon(a.Settings().ThemeVariant(), icInfoLight, icInfo), func() { showAboutWindow(a) })
+	view.footerDot = metadataText("·", typographyMetadata, statusMetadataColorName)
+	view.infoButton = newToolbarButton(iconForAction(iconInfo, variant), false, func() { showAboutWindow(a) }, "Sobre o Look News")
 	footer := container.New(layout.NewCustomPaddedLayout(6, 6, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(10),
 			view.count,
@@ -120,6 +140,7 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 		scroll,
 	)
 	view.settingsView = newSourcesView(a, client, view.refresh)
+	view.settingsView.onTextSizeChanged = view.refreshTypography
 	settingsContent = view.settingsView.content(func() { navigator.navigate(view.content, false) }, a.Quit)
 	navigator = newPageNavigator(view.content)
 	observeTheme(a, func(variant fyne.ThemeVariant) {
@@ -129,25 +150,46 @@ func newNewsContent(a fyne.App, client news.Service) *fyne.Container {
 	})
 	view.refresh()
 	view.startPolling()
-	return navigator.content
+	return navigator.content, Commands{
+		Refresh:            view.refreshAction,
+		OpenSettings:       view.openSettings,
+		CopyHoveredArticle: view.copyHoveredArticle,
+	}
 }
 
 func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.title.Color = systemColorForVariant(theme.ColorNameForeground, variant)
 	v.title.Refresh()
 	v.brandIcon.SetResource(themeIcon(variant, icEyeLight, icEye))
+	if v.refreshButton != nil {
+		v.refreshButton.setIcon(iconForAction(iconRefresh, variant))
+		v.refreshButton.refreshVisualState()
+	}
+	if v.settingsButton != nil {
+		v.settingsButton.setIcon(iconForAction(iconSettings, variant))
+		v.settingsButton.refreshVisualState()
+	}
+	if v.infoButton != nil {
+		v.infoButton.setIcon(iconForAction(iconInfo, variant))
+		v.infoButton.refreshVisualState()
+	}
 	v.count.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
 	v.count.Refresh()
 	v.footerDot.Color = systemColorForVariant(statusMetadataColorName, variant)
 	v.footerDot.Refresh()
-	v.updated.Color = systemColorForVariant(statusMetadataColorName, variant)
+	updatedColorName := statusMetadataColorName
+	if v.copyFeedbackTimer != nil {
+		updatedColorName = theme.ColorNameSuccess
+	} else if v.statusIsError {
+		updatedColorName = theme.ColorNameError
+	}
+	v.updated.Color = systemColorForVariant(updatedColorName, variant)
 	v.updated.Refresh()
-	v.infoButton.SetIcon(themeIcon(variant, icInfoLight, icInfo))
 	if v.settingsButton != nil {
 		v.settingsButton.Refresh()
 	}
 	for _, line := range v.separators {
-		line.FillColor = systemColorForVariant(theme.ColorNameInputBorder, variant)
+		line.FillColor = systemColorForVariant(theme.ColorNameSeparator, variant)
 		line.Refresh()
 	}
 
@@ -156,7 +198,7 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 		v.rendered = nil
 		v.showArticlesForVariant(articles, variant)
 	} else if v.message != "" {
-		v.showMessage(v.message)
+		v.showMessageForColor(v.message, v.messageColorName)
 	}
 	v.content.Refresh()
 }
@@ -164,6 +206,7 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 func (v *newsView) refresh() {
 	sources := loadSources(v.app)
 	if len(sources) == 0 {
+		v.cancelCopyFeedback()
 		v.refreshID++
 		if v.loading {
 			v.loading = false
@@ -181,6 +224,7 @@ func (v *newsView) refresh() {
 	if v.loading {
 		return
 	}
+	v.cancelCopyFeedback()
 
 	snapshot := loadArticleSnapshot(v.app.Preferences())
 
@@ -267,26 +311,30 @@ func (v *newsView) applyBackgroundUpdate(sources []string, response news.Respons
 }
 
 func (v *newsView) render(snapshot articleSnapshot, err error) {
+	v.cancelCopyFeedback()
 	v.count.Text = articleCount(snapshot.Total)
 	v.count.Refresh()
 	if err != nil {
+		v.statusIsError = true
 		v.lastUpdated = snapshot.Updated
 		if len(snapshot.Articles) > 0 {
 			v.showArticles(snapshot.Articles)
 			v.updated.Text = "erro · usando cache"
 		} else {
-			v.showMessage("Não foi possível carregar as notícias.\n" + err.Error())
+			v.showActionMessage("Não foi possível carregar as notícias.", theme.ColorNameError, "Tentar novamente", iconRefresh, v.refreshAction)
 			v.updated.Text = "erro ao atualizar"
 		}
+		v.updated.Color = systemColor(theme.ColorNameError)
 		v.updated.Refresh()
 		return
 	}
 
+	v.statusIsError = false
 	if len(snapshot.Articles) == 0 {
 		if len(loadSources(v.app)) == 0 {
-			v.showMessage("Adicione uma fonte RSS para começar.")
+			v.showActionMessage("Adicione uma fonte RSS para começar.", theme.ColorNameDisabled, "Gerenciar fontes", iconSettings, v.openSettings)
 		} else {
-			v.showMessage("Nenhum artigo por aqui ainda.")
+			v.showActionMessage("Nenhum artigo por aqui ainda.", theme.ColorNameDisabled, "Atualizar notícias", iconRefresh, v.refreshAction)
 		}
 	} else {
 		v.showArticles(snapshot.Articles)
@@ -300,28 +348,156 @@ func (v *newsView) showArticles(articles []news.Article) {
 }
 
 func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.ThemeVariant) {
-	if sameArticles(v.rendered, articles) {
+	if sameArticles(v.rendered, articles) && v.renderedIsError == v.statusIsError {
 		return
 	}
 	v.stopArticleEntryAnimation()
-	objects := make([]fyne.CanvasObject, len(articles))
+	v.hoveredArticle = nil
+	objects := make([]fyne.CanvasObject, 0, len(articles)+1)
 	var overlays []*canvas.Rectangle
+	rows := make([]*tappable, 0, len(articles))
+	states := make([]*articleRowState, 0, len(articles))
 	background := systemColorForVariant(theme.ColorNameBackground, variant)
+	var entryAnimationFlags []bool
+	if v.app != nil {
+		entryAnimationFlags = articleEntryFlags(articles, v.rendered, articleEntryMaxAnimatedArticles)
+	}
+	if v.statusIsError {
+		objects = append(objects, cacheErrorNotice(variant, v.refreshAction))
+	}
 	for index, article := range articles {
-		row := articleRowForVariant(article, v.openArticle, variant)
-		if v.app != nil && isNewArticle(article, v.rendered) {
+		row := articleRowForVariant(article, v.openArticle, variant, v.showCopyFeedback)
+		if state := articleRowStateFor(row); state != nil {
+			states = append(states, state)
+		}
+		if rowTappable := articleTappable(row); rowTappable != nil {
+			index := len(rows)
+			rowTappable.onNavigate = func(key fyne.KeyName) { v.focusAdjacentArticle(index, key) }
+			rowTappable.onHoverChange = func(hovered bool) { v.setHoveredArticle(rowTappable, hovered) }
+			rows = append(rows, rowTappable)
+		}
+		if v.app != nil && index < len(entryAnimationFlags) && entryAnimationFlags[index] {
 			overlay := canvas.NewRectangle(background)
-			overlay.CornerRadius = 10
 			row = container.NewStack(row, overlay)
 			overlays = append(overlays, overlay)
 		}
-		objects[index] = row
+		objects = append(objects, row)
 	}
 	v.list.Objects = objects
+	v.articleRows = rows
+	v.articleStates = states
 	v.rendered = slices.Clone(articles)
+	v.renderedIsError = v.statusIsError
 	v.message = ""
+	v.messageColorName = ""
+	v.stateActionLabel = ""
+	v.stateAction = nil
 	v.list.Refresh()
 	v.animateArticleEntries(overlays, background)
+}
+
+func (v *newsView) setHoveredArticle(row *tappable, hovered bool) {
+	if hovered {
+		v.hoveredArticle = row
+	} else if v.hoveredArticle == row {
+		v.hoveredArticle = nil
+	}
+}
+
+func (v *newsView) refreshTypography() {
+	for _, text := range []*canvas.Text{v.title, v.count, v.footerDot, v.updated} {
+		if text != nil {
+			role := typographyMetadata
+			if text == v.title {
+				role = typographyScreenTitle
+			}
+			applyTypography(text, role)
+			text.Refresh()
+		}
+	}
+	for _, state := range v.articleStates {
+		state.rebuild(state.width)
+		state.body.Refresh()
+	}
+	if v.list != nil {
+		v.list.Refresh()
+	}
+	if v.settingsView != nil {
+		v.settingsView.refreshTypography()
+	}
+}
+
+func (v *newsView) copyHoveredArticle() {
+	if v.hoveredArticle == nil || !v.hoveredArticle.hovered || v.hoveredArticle.onCopy == nil {
+		return
+	}
+	v.hoveredArticle.onCopy()
+}
+
+func (v *newsView) focusAdjacentArticle(index int, key fyne.KeyName) {
+	next := index
+	switch key {
+	case fyne.KeyUp:
+		next--
+	case fyne.KeyDown:
+		next++
+	default:
+		return
+	}
+	if next < 0 || next >= len(v.articleRows) {
+		return
+	}
+
+	app := v.app
+	if app == nil {
+		app = fyne.CurrentApp()
+	}
+	if app == nil {
+		return
+	}
+	targetCanvas := app.Driver().CanvasForObject(v.list)
+	if targetCanvas != nil {
+		targetCanvas.Focus(v.articleRows[next])
+	}
+}
+
+func (v *newsView) showCopyFeedback() {
+	if v.updated == nil {
+		return
+	}
+	if v.copyFeedbackTimer == nil {
+		v.copyPreviousText = v.updated.Text
+		v.copyPreviousColor = v.updated.Color
+	} else {
+		v.copyFeedbackTimer.Stop()
+	}
+
+	v.copyFeedbackID++
+	feedbackID := v.copyFeedbackID
+	v.updated.Text = "Link copiado"
+	v.updated.Color = systemColor(theme.ColorNameSuccess)
+	v.updated.Refresh()
+	v.copyFeedbackTimer = time.AfterFunc(2*time.Second, func() {
+		fyne.Do(func() { v.finishCopyFeedback(feedbackID) })
+	})
+}
+
+func (v *newsView) finishCopyFeedback(feedbackID uint64) {
+	if feedbackID != v.copyFeedbackID || v.copyFeedbackTimer == nil || v.updated == nil {
+		return
+	}
+	v.copyFeedbackTimer = nil
+	v.updated.Text = v.copyPreviousText
+	v.updated.Color = v.copyPreviousColor
+	v.updated.Refresh()
+}
+
+func (v *newsView) cancelCopyFeedback() {
+	if v.copyFeedbackTimer != nil {
+		v.copyFeedbackTimer.Stop()
+		v.copyFeedbackTimer = nil
+	}
+	v.copyFeedbackID++
 }
 
 func isNewArticle(article news.Article, existing []news.Article) bool {
@@ -336,11 +512,53 @@ func isNewArticle(article news.Article, existing []news.Article) bool {
 	return true
 }
 
+func articleEntryFlags(articles, existing []news.Article, limit int) []bool {
+	if limit <= 0 || len(articles) == 0 {
+		return nil
+	}
+	flags := make([]bool, len(articles))
+	var existingLinks map[string]struct{}
+	for _, article := range existing {
+		if article.Link == "" {
+			continue
+		}
+		if existingLinks == nil {
+			existingLinks = make(map[string]struct{}, len(existing))
+		}
+		existingLinks[article.Link] = struct{}{}
+	}
+
+	remaining := limit
+	for index, article := range articles {
+		if remaining == 0 {
+			break
+		}
+		isNew := false
+		if article.Link != "" {
+			_, exists := existingLinks[article.Link]
+			isNew = !exists
+		} else {
+			isNew = isNewArticle(article, existing)
+		}
+		if isNew {
+			flags[index] = true
+			remaining--
+		}
+	}
+	return flags
+}
+
 func (v *newsView) animateArticleEntries(overlays []*canvas.Rectangle, background color.Color) {
 	if len(overlays) == 0 || v.app == nil {
 		return
 	}
-	duration := articleEntryFadeDuration + time.Duration(len(overlays)-1)*articleEntryStagger
+	if v.reduceMotion() {
+		for _, overlay := range overlays {
+			overlay.Hide()
+		}
+		return
+	}
+	duration := articleEntryDuration(len(overlays))
 	var animation *fyne.Animation
 	animation = fyne.NewAnimation(duration, func(progress float32) {
 		elapsed := time.Duration(float64(duration) * float64(progress))
@@ -361,6 +579,23 @@ func (v *newsView) animateArticleEntries(overlays []*canvas.Rectangle, backgroun
 	animation.Curve = fyne.AnimationLinear
 	v.entryAnimation = animation
 	v.app.Driver().StartAnimation(animation)
+}
+
+func (v *newsView) reduceMotion() bool {
+	if v.motionReduced != nil {
+		return v.motionReduced()
+	}
+	return shouldReduceMotion()
+}
+
+func articleEntryDuration(animatedArticles int) time.Duration {
+	if animatedArticles <= 0 {
+		return 0
+	}
+	if animatedArticles > articleEntryMaxAnimatedArticles {
+		animatedArticles = articleEntryMaxAnimatedArticles
+	}
+	return articleEntryFadeDuration + time.Duration(animatedArticles-1)*articleEntryStagger
 }
 
 func (v *newsView) stopArticleEntryAnimation() {
@@ -396,24 +631,69 @@ func sameArticles(left, right []news.Article) bool {
 }
 
 func (v *newsView) showMessage(message string) {
+	v.stateActionLabel = ""
+	v.stateAction = nil
+	v.showMessageForColor(message, theme.ColorNameDisabled)
+}
+
+func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, actionIcon iconAction, action func()) {
+	v.stateActionLabel = actionLabel
+	v.stateActionIcon = actionIcon
+	v.stateAction = action
+	v.showMessageForColor(message, colorName)
+}
+
+func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColorName) {
 	v.stopArticleEntryAnimation()
+	v.hoveredArticle = nil
+	v.articleRows = nil
+	v.articleStates = nil
 	v.rendered = nil
+	v.renderedIsError = false
 	v.message = message
-	v.list.Objects = []fyne.CanvasObject{
-		container.NewPadded(richText(message, theme.ColorNameDisabled, theme.SizeNameText, false)),
+	stateObjects := []fyne.CanvasObject{richText(message, colorName, typographyState)}
+	if v.stateActionLabel != "" && v.stateAction != nil {
+		button := newActionButton(v.stateActionLabel, iconForAction(v.stateActionIcon, currentThemeVariant()), v.stateAction)
+		stateObjects = append(stateObjects, container.NewCenter(button))
 	}
+	state := container.New(layout.NewCustomPaddedVBoxLayout(12), stateObjects...)
+	v.list.Objects = []fyne.CanvasObject{container.New(layout.NewCustomPaddedLayout(24, 16, 24, 24), state)}
+	v.messageColorName = colorName
 	v.list.Refresh()
 }
 
+func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject {
+	message := richText("Não foi possível atualizar. Exibindo notícias salvas.", theme.ColorNameWarning, typographyMetadata)
+	objects := []fyne.CanvasObject{message}
+	if retry != nil {
+		button := newActionButton("Tentar novamente", iconForAction(iconRefresh, variant), retry)
+		objects = append(objects, container.NewCenter(button))
+	}
+	return container.New(layout.NewCustomPaddedVBoxLayout(8), objects...)
+}
+
 func (v *newsView) openArticle(rawURL string) {
-	parsed, err := url.ParseRequestURI(rawURL)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+	parsed, valid := parseArticleURL(rawURL)
+	if !valid {
 		slog.Warn("link de notícia inválido", "url", rawURL)
 		return
 	}
 	if err := v.app.OpenURL(parsed); err != nil {
 		slog.Error("abrir link de notícia", "error", err)
 	}
+}
+
+func isValidArticleURL(rawURL string) bool {
+	_, valid := parseArticleURL(rawURL)
+	return valid
+}
+
+func parseArticleURL(rawURL string) (*url.URL, bool) {
+	parsed, err := url.ParseRequestURI(rawURL)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" {
+		return nil, false
+	}
+	return parsed, true
 }
 
 func (v *newsView) startPolling() {
@@ -445,12 +725,17 @@ func pollInterval() time.Duration {
 }
 
 func (v *newsView) updateUpdatedLabel() {
+	if v.statusIsError || v.copyFeedbackTimer != nil {
+		return
+	}
 	if v.lastUpdated.IsZero() {
 		v.updated.Text = ""
+		v.updated.Color = systemColor(statusMetadataColorName)
 		v.updated.Refresh()
 		return
 	}
 	v.updated.Text = "atualizado " + ago(v.lastUpdated)
+	v.updated.Color = systemColor(statusMetadataColorName)
 	v.updated.Refresh()
 }
 

@@ -1,6 +1,8 @@
 package app
 
 import (
+	"runtime"
+
 	"fyne.io/fyne/v2"
 	fyneapp "fyne.io/fyne/v2/app"
 	"fyne.io/fyne/v2/driver/desktop"
@@ -26,10 +28,12 @@ func Run() {
 	}
 
 	w := drv.CreateSplashWindow()
-	w.Resize(ui.PopoverSize())
+	w.Resize(ui.PreferredPopoverSize())
 	w.SetFixedSize(true)
 	w.SetPadded(false)
-	w.SetContent(ui.Content(a, news.NewClient()))
+	content, commands := ui.Content(a, news.NewClient())
+	w.SetContent(content)
+	registerWindowShortcuts(w.Canvas(), commands, a.Quit, commandKeyModifier())
 	w.Canvas().SetOnTypedKey(
 		func(e *fyne.KeyEvent) {
 			if e.Name == fyne.KeyEscape {
@@ -38,14 +42,47 @@ func Run() {
 		},
 	)
 
-	setupTray(a, desk, w)
+	setupTray(a, desk, w, commands)
 
 	a.Lifecycle().SetOnStarted(
 		func() {
 			w.Show()
 			w.Hide()
-			native.StartPopoverPositioner(w)
+			native.StartPopoverPositioner(w, func(available fyne.Size) {
+				w.Resize(popoverSizeWithin(ui.PreferredPopoverSize(), available))
+			})
 		},
 	)
 	a.Run()
+}
+
+type shortcutBinding struct {
+	shortcut *desktop.CustomShortcut
+	action   func()
+}
+
+func windowShortcutBindings(commands ui.Commands, quit func(), modifier fyne.KeyModifier) []shortcutBinding {
+	return []shortcutBinding{
+		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyR, Modifier: modifier}, action: commands.Refresh},
+		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyComma, Modifier: modifier}, action: commands.OpenSettings},
+		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyC, Modifier: modifier}, action: commands.CopyHoveredArticle},
+		{shortcut: &desktop.CustomShortcut{KeyName: fyne.KeyQ, Modifier: modifier}, action: quit},
+	}
+}
+
+func registerWindowShortcuts(canvas fyne.Canvas, commands ui.Commands, quit func(), modifier fyne.KeyModifier) {
+	for _, binding := range windowShortcutBindings(commands, quit, modifier) {
+		if binding.action == nil {
+			continue
+		}
+		action := binding.action
+		canvas.AddShortcut(binding.shortcut, func(fyne.Shortcut) { action() })
+	}
+}
+
+func commandKeyModifier() fyne.KeyModifier {
+	if runtime.GOOS == "darwin" {
+		return fyne.KeyModifierSuper
+	}
+	return fyne.KeyModifierControl
 }

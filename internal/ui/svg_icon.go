@@ -69,13 +69,28 @@ var (
 		"#85858D",
 		`<line x1="4" y1="6" x2="20" y2="6"/><circle cx="9" cy="6" r="2"/><line x1="4" y1="12" x2="20" y2="12"/><circle cx="15" cy="12" r="2"/><line x1="4" y1="18" x2="20" y2="18"/><circle cx="11" cy="18" r="2"/>`,
 	)
-	icBack   = smallSVGIcon("back", "#85858D", `<path d="m15 18-6-6 6-6"/>`)
-	icAdd    = smallSVGIcon("add", "#EDB299", `<path d="M12 5v14"/><path d="M5 12h14"/>`)
-	icDone   = smallSVGIcon("done", "#EDB299", `<path d="m5 12 4 4L19 6"/>`)
-	icClose  = smallSVGIcon("close", "#85858D", `<path d="m18 6-12 12"/><path d="m6 6 12 12"/>`)
+	icBack     = smallSVGIcon("back", "#85858D", `<path d="m15 18-6-6 6-6"/>`)
+	icAdd      = smallSVGIcon("add", "#EDB299", `<path d="M12 5v14"/><path d="M5 12h14"/>`)
+	icDone     = smallSVGIcon("done", "#EDB299", `<path d="m5 12 4 4L19 6"/>`)
+	icClose    = smallSVGIcon("close", "#85858D", `<path d="m18 6-12 12"/><path d="m6 6 12 12"/>`)
+	icExternal = smallSVGIcon(
+		"external",
+		"#85858D",
+		`<path d="M14 3h7v7"/><path d="M10 14 21 3"/><path d="M19 13v6a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V7a2 2 0 0 1 2-2h6"/>`,
+	)
+	icCopy = smallSVGIcon(
+		"copy",
+		"#85858D",
+		`<rect x="8" y="8" width="13" height="13" rx="2"/><path d="M16 8V5a2 2 0 0 0-2-2H5a2 2 0 0 0-2 2v9a2 2 0 0 0 2 2h3"/>`,
+	)
+	icRead = smallSVGIcon(
+		"read",
+		"#85858D",
+		`<circle cx="12" cy="12" r="9"/><path d="m8 12 2.5 2.5L16 9"/>`,
+	)
 	icDelete = smallSVGIcon(
 		"delete",
-		"#FF453A",
+		"#85858D",
 		`<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/>`,
 	)
 	icInfo = svgIcon(

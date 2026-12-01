@@ -2,8 +2,10 @@ package ui
 
 import (
 	"context"
+	"errors"
 	"image/color"
 	"slices"
+	"strings"
 	"testing"
 	"time"
 
@@ -75,6 +77,178 @@ func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
 	if view.message != "Adicione uma fonte RSS para começar." {
 		t.Errorf("empty state = %q, want prompt to add a source", view.message)
 	}
+}
+
+func TestNewsStateMessageUsesSemanticTypography(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	const message = "Não foi possível carregar as notícias."
+	view := &newsView{list: container.NewVBox()}
+	view.showMessageForColor(message, theme.ColorNameError)
+
+	body := findNewsRichText(view.list)
+	if body == nil || len(body.Segments) == 0 {
+		t.Fatalf("state message = %#v, want rich text", view.list.Objects[0])
+	}
+	segment, ok := body.Segments[0].(*widget.TextSegment)
+	if !ok {
+		t.Fatalf("state message segment = %#v, want text", body.Segments[0])
+	}
+	if segment.Text != message {
+		t.Errorf("state message text = %q, want %q", segment.Text, message)
+	}
+	if segment.Style.SizeName != typographyState.sizeName || segment.Style.TextStyle != typographyState.style {
+		t.Errorf("state message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyState.sizeName, typographyState.style)
+	}
+}
+
+func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
+	article := news.Article{Link: "https://example.com/cached", Title: "Cached article"}
+	tests := []struct {
+		name         string
+		sources      []string
+		snapshot     articleSnapshot
+		err          error
+		message      string
+		action       string
+		usesSettings bool
+		showArticle  bool
+		colorName    fyne.ThemeColorName
+		icon         iconAction
+		richMessage  string
+	}{
+		{
+			name:         "no sources",
+			message:      "Adicione uma fonte RSS para começar.",
+			action:       "Gerenciar fontes",
+			usesSettings: true,
+			colorName:    theme.ColorNameDisabled,
+			icon:         iconSettings,
+			richMessage:  "Adicione uma fonte RSS para começar.",
+		},
+		{
+			name:        "no articles",
+			sources:     []string{"https://example.com/feed.xml"},
+			message:     "Nenhum artigo por aqui ainda.",
+			action:      "Atualizar notícias",
+			colorName:   theme.ColorNameDisabled,
+			icon:        iconRefresh,
+			richMessage: "Nenhum artigo por aqui ainda.",
+		},
+		{
+			name:        "error without snapshot",
+			sources:     []string{"https://example.com/feed.xml"},
+			err:         errors.New("private backend diagnostic"),
+			message:     "Não foi possível carregar as notícias.",
+			action:      "Tentar novamente",
+			colorName:   theme.ColorNameError,
+			icon:        iconRefresh,
+			richMessage: "Não foi possível carregar as notícias.",
+		},
+		{
+			name:        "error with snapshot",
+			sources:     []string{"https://example.com/feed.xml"},
+			snapshot:    articleSnapshot{Articles: []news.Article{article}, Total: 1},
+			err:         errors.New("private backend diagnostic"),
+			action:      "Tentar novamente",
+			showArticle: true,
+			colorName:   theme.ColorNameWarning,
+			icon:        iconRefresh,
+			richMessage: "Não foi possível atualizar. Exibindo notícias salvas.",
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			app := fyneTest.NewApp()
+			app.Settings().SetTheme(NewTheme())
+			t.Cleanup(app.Quit)
+			app.Preferences().SetStringList(sourcesKey, test.sources)
+
+			var refreshed, settingsOpened bool
+			view := &newsView{
+				app:     app,
+				list:    container.NewVBox(),
+				count:   canvas.NewText("0 artigos", color.Black),
+				updated: canvas.NewText("", color.Black),
+				refreshAction: func() {
+					refreshed = true
+				},
+				openSettings: func() {
+					settingsOpened = true
+				},
+			}
+			view.render(test.snapshot, test.err)
+
+			button := findNewsActionButton(view.list, test.action)
+			if button == nil {
+				t.Fatalf("state should offer the %q action", test.action)
+			}
+			if button.OnTapped == nil {
+				t.Fatalf("state action %q has no callback", test.action)
+			}
+			button.OnTapped()
+			if test.usesSettings && !settingsOpened || !test.usesSettings && !refreshed {
+				t.Errorf("state action %q did not invoke its callback", test.action)
+			}
+			if test.message != "" && view.message != test.message {
+				t.Errorf("state message = %q, want %q", view.message, test.message)
+			}
+			if strings.Contains(view.message, "private backend diagnostic") {
+				t.Errorf("user-facing state exposes a technical error: %q", view.message)
+			}
+			if got, want := button.Icon.Name(), iconForAction(test.icon, theme.VariantLight).Name(); got != want {
+				t.Errorf("state action icon = %q, want %q", got, want)
+			}
+			body := findNewsRichText(view.list)
+			if body == nil || len(body.Segments) == 0 {
+				t.Fatal("state should include its concise rich-text message")
+			}
+			segment, ok := body.Segments[0].(*widget.TextSegment)
+			if !ok {
+				t.Fatalf("state message segment = %#v, want text", body.Segments[0])
+			}
+			if segment.Text != test.richMessage || segment.Style.ColorName != test.colorName {
+				t.Errorf("state message = %q with role %q, want %q with role %q", segment.Text, segment.Style.ColorName, test.richMessage, test.colorName)
+			}
+			if test.showArticle && findCanvasText(view.list, article.Title) == nil {
+				t.Error("cached article should remain visible alongside the retry action")
+			}
+		})
+	}
+}
+
+func findNewsActionButton(object fyne.CanvasObject, label string) *widget.Button {
+	if button, ok := object.(*widget.Button); ok && button.Text == label {
+		return button
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if button := findNewsActionButton(child, label); button != nil {
+				return button
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findNewsActionButton(current.content, label)
+	}
+	return nil
+}
+
+func findNewsRichText(object fyne.CanvasObject) *widget.RichText {
+	if text, ok := object.(*widget.RichText); ok {
+		return text
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if text := findNewsRichText(child); text != nil {
+				return text
+			}
+		}
+	}
+	return nil
 }
 
 func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
@@ -274,6 +448,38 @@ func TestShowMessageInvalidatesRenderedArticles(t *testing.T) {
 	}
 }
 
+func TestNewsViewErrorsUseSemanticErrorColor(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	for _, articles := range [][]news.Article{nil, {{Title: "Cached article"}}} {
+		view := &newsView{
+			list:    container.NewVBox(),
+			count:   canvas.NewText("0 artigos", color.Black),
+			updated: canvas.NewText("", color.Black),
+		}
+		view.render(articleSnapshot{Articles: articles}, errors.New("offline"))
+
+		if got, want := color.NRGBAModel.Convert(view.updated.Color).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameError, theme.VariantLight)).(color.NRGBA); got != want {
+			t.Errorf("error status color with %d cached articles = %v, want semantic error %v", len(articles), got, want)
+		}
+		if len(articles) == 0 {
+			body := findNewsRichText(view.list)
+			if body == nil || len(body.Segments) == 0 {
+				t.Fatalf("error message = %#v, want a rich text segment", view.list.Objects[0])
+			}
+			segment, ok := body.Segments[0].(*widget.TextSegment)
+			if !ok || segment.Style.ColorName != theme.ColorNameError {
+				t.Errorf("error message color role = %#v, want %q", body.Segments[0], theme.ColorNameError)
+			}
+			if ok && (segment.Style.SizeName != typographyState.sizeName || segment.Style.TextStyle != typographyState.style) {
+				t.Errorf("error message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyState.sizeName, typographyState.style)
+			}
+		}
+	}
+}
+
 func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
@@ -281,16 +487,18 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 
 	article := news.Article{Source: "Example", Title: "Story", Summary: "Description"}
 	view := &newsView{
-		app:        app,
-		content:    container.NewVBox(),
-		list:       container.NewVBox(),
-		title:      canvas.NewText("look news", color.Black),
-		brandIcon:  widget.NewIcon(icEye),
-		count:      canvas.NewText("1 artigo", color.Black),
-		footerDot:  canvas.NewText("·", color.Black),
-		updated:    canvas.NewText("atualizado agora", color.Black),
-		infoButton: widget.NewButtonWithIcon("", icInfo, nil),
-		separators: []*canvas.Rectangle{canvas.NewRectangle(color.Black)},
+		app:            app,
+		content:        container.NewVBox(),
+		list:           container.NewVBox(),
+		title:          canvas.NewText("look news", color.Black),
+		brandIcon:      widget.NewIcon(icEye),
+		count:          canvas.NewText("1 artigo", color.Black),
+		footerDot:      canvas.NewText("·", color.Black),
+		updated:        canvas.NewText("atualizado agora", color.Black),
+		infoButton:     newToolbarButton(iconForAction(iconInfo, theme.VariantLight), false, nil, "Sobre o Look News"),
+		refreshButton:  newToolbarButton(iconForAction(iconRefresh, theme.VariantLight), false, nil),
+		settingsButton: newToolbarButton(iconForAction(iconSettings, theme.VariantLight), false, nil),
+		separators:     []*canvas.Rectangle{canvas.NewRectangle(color.Black)},
 	}
 	view.showArticlesForVariant([]news.Article{article}, theme.VariantLight)
 	oldRow := view.list.Objects[0]
@@ -298,26 +506,163 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	view.refreshTheme(theme.VariantDark)
 
 	if view.list.Objects[0] == oldRow {
-		t.Fatal("theme refresh should rebuild existing article cards")
+		t.Fatal("theme refresh should rebuild existing article rows")
 	}
 	if got, want := view.brandIcon.Resource.Name(), icEye.Name(); got != want {
 		t.Errorf("brand icon = %q, want %q", got, want)
 	}
-	if got, want := view.infoButton.Icon.Name(), icInfo.Name(); got != want {
-		t.Errorf("about icon = %q, want %q", got, want)
-	}
+	assertActionIconResource(t, view.infoButton.icon.Resource, iconInfo, theme.VariantDark)
+	assertActionIconResource(t, view.refreshButton.icon.Resource, iconRefresh, theme.VariantDark)
+	assertActionIconResource(t, view.settingsButton.icon.Resource, iconSettings, theme.VariantDark)
 
 	source := findCanvasText(view.list.Objects[0], "EXAMPLE")
 	if source == nil {
 		t.Fatal("rebuilt article source text was not found")
 	}
-	wantColor := color.NRGBAModel.Convert(NewTheme().Color(articleAccentColorName, theme.VariantDark)).(color.NRGBA)
+	wantColor := color.NRGBAModel.Convert(NewTheme().Color(articleMetadataSecondaryColorName, theme.VariantDark)).(color.NRGBA)
 	if got := color.NRGBAModel.Convert(source.Color).(color.NRGBA); got != wantColor {
-		t.Errorf("article source color = %v, want %v", got, wantColor)
+		t.Errorf("article source metadata color = %v, want %v", got, wantColor)
 	}
 	if !sameArticles(view.rendered, []news.Article{article}) {
 		t.Errorf("theme refresh changed rendered article data: %v", view.rendered)
 	}
+}
+
+func TestNewsInfoActionUsesSharedToolbarButton(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+	app.Preferences().SetStringList(sourcesKey, []string{})
+
+	content, commands := Content(app, nil)
+	if commands.CopyHoveredArticle == nil {
+		t.Fatal("news content should expose the copy-hovered-article command")
+	}
+	button := findToolbarButton(content, "Sobre o Look News")
+	if button == nil {
+		t.Fatal("info action should use the shared toolbar button styling")
+	}
+	if got, want := button.MinSize(), fyne.NewSize(28, 28); got != want {
+		t.Errorf("info button size = %v, want the shared toolbar target %v", got, want)
+	}
+}
+
+func TestNewsCopyFeedbackShowsSuccessAndRestoresStatus(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	initialColor := color.NRGBA{R: 10, G: 20, B: 30, A: 255}
+	view := &newsView{updated: canvas.NewText("atualizado agora", initialColor)}
+	view.showCopyFeedback()
+	if got, want := view.updated.Text, "Link copiado"; got != want {
+		t.Fatalf("copy status = %q, want %q", got, want)
+	}
+	if got, want := color.NRGBAModel.Convert(view.updated.Color).(color.NRGBA), color.NRGBAModel.Convert(app.Settings().Theme().Color(theme.ColorNameSuccess, theme.VariantLight)).(color.NRGBA); got != want {
+		t.Errorf("copy status color = %v, want semantic success color %v", got, want)
+	}
+
+	view.finishCopyFeedback(view.copyFeedbackID)
+	if view.updated.Text != "atualizado agora" || view.updated.Color != initialColor {
+		t.Errorf("status after feedback = %q with color %v, want original status and color", view.updated.Text, view.updated.Color)
+	}
+}
+
+func TestNewsCopyHoveredArticleShowsFeedbackAndClearsOnMouseOut(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	const link = "https://example.com/hovered"
+	view := &newsView{
+		app:     app,
+		list:    container.NewVBox(),
+		updated: canvas.NewText("atualizado agora", color.Black),
+	}
+	view.showArticlesForVariant([]news.Article{{Link: link, Title: "Hovered story"}}, theme.VariantLight)
+	app.Clipboard().SetContent("unchanged")
+
+	view.copyHoveredArticle()
+	if got, want := app.Clipboard().Content(), "unchanged"; got != want {
+		t.Fatalf("copy without a hovered article = %q, want %q", got, want)
+	}
+
+	row := view.articleRows[0]
+	row.MouseIn(nil)
+	view.copyHoveredArticle()
+	if got := app.Clipboard().Content(); got != link {
+		t.Errorf("copied hovered article link = %q, want %q", got, link)
+	}
+	if got, want := view.updated.Text, "Link copiado"; got != want {
+		t.Errorf("copy status = %q, want %q", got, want)
+	}
+
+	row.MouseOut()
+	app.Clipboard().SetContent("unchanged after mouse out")
+	view.copyHoveredArticle()
+	if got, want := app.Clipboard().Content(), "unchanged after mouse out"; got != want {
+		t.Errorf("copy after leaving article = %q, want %q", got, want)
+	}
+	view.cancelCopyFeedback()
+}
+
+func TestArticleRowsNavigateWithArrowKeys(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := &newsView{list: container.NewVBox(), updated: canvas.NewText("", color.Black)}
+	view.showArticlesForVariant([]news.Article{
+		{Link: "https://example.com/one", Title: "First"},
+		{Link: "https://example.com/two", Title: "Second"},
+	}, theme.VariantLight)
+	window := fyneTest.NewTempWindow(t, view.list)
+	window.Show()
+	if len(view.articleRows) != 2 {
+		t.Fatalf("focusable article rows = %d, want 2", len(view.articleRows))
+	}
+	view.articleRows[0].contextMenu.Items[1].Action()
+	if view.updated.Text != "Link copiado" {
+		t.Fatalf("copying from the article menu status = %q, want copy feedback", view.updated.Text)
+	}
+	view.cancelCopyFeedback()
+
+	first, second := view.articleRows[0], view.articleRows[1]
+	window.Canvas().Focus(first)
+	first.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
+	if !first.Focused() {
+		t.Fatal("Up at the first article should keep focus in the list")
+	}
+	first.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	if !second.Focused() {
+		t.Fatal("Down should move keyboard focus to the next article")
+	}
+	second.TypedKey(&fyne.KeyEvent{Name: fyne.KeyDown})
+	if !second.Focused() {
+		t.Fatal("Down at the last article should keep focus in the list")
+	}
+	second.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
+	if !first.Focused() {
+		t.Fatal("Up should move keyboard focus to the previous article")
+	}
+	first.TypedKey(&fyne.KeyEvent{Name: fyne.KeyUp})
+	if !first.Focused() {
+		t.Fatal("Up at the first article should keep focus in the list")
+	}
+}
+
+func findToolbarButton(object fyne.CanvasObject, label string) *toolbarButton {
+	if button, ok := object.(*toolbarButton); ok && button.AccessibilityLabel() == label {
+		return button
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if button := findToolbarButton(child, label); button != nil {
+				return button
+			}
+		}
+	}
+	return nil
 }
 
 func findCanvasText(object fyne.CanvasObject, text string) *canvas.Text {

@@ -15,19 +15,28 @@ type pageNavigator struct {
 	current       fyne.CanvasObject
 	animation     *fyne.Animation
 	transitioning bool
+	motionReduced func() bool
 }
 
 func newPageNavigator(initial fyne.CanvasObject) *pageNavigator {
 	transitionLayout := &pageTransitionLayout{}
 	return &pageNavigator{
-		content: container.New(transitionLayout, initial),
-		layout:  transitionLayout,
-		current: initial,
+		content:       container.New(transitionLayout, initial),
+		layout:        transitionLayout,
+		current:       initial,
+		motionReduced: shouldReduceMotion,
 	}
 }
 
 func (n *pageNavigator) navigate(next fyne.CanvasObject, forward bool) {
 	if n.transitioning || next == nil || next == n.current {
+		return
+	}
+	if n.motionReduced != nil && n.motionReduced() {
+		n.current = next
+		n.layout.progress = 0
+		n.content.Objects = []fyne.CanvasObject{next}
+		n.content.Refresh()
 		return
 	}
 

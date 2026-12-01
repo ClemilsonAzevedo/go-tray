@@ -14,8 +14,15 @@ const (
 	popoverHeight = 520
 )
 
-// Content creates the main news panel for the app.
-func Content(a fyne.App, service news.Service) *fyne.Container {
+// Commands exposes actions available to the app shell.
+type Commands struct {
+	Refresh            func()
+	OpenSettings       func()
+	CopyHoveredArticle func()
+}
+
+// Content creates the main news panel and its app-shell commands.
+func Content(a fyne.App, service news.Service) (*fyne.Container, Commands) {
 	return newNewsContent(a, service)
 }
 
@@ -36,36 +43,43 @@ func observeTheme(a fyne.App, onChange func(fyne.ThemeVariant)) {
 	})
 }
 
-// PopoverSize returns the fixed size used by the tray window.
-func PopoverSize() fyne.Size {
+// PreferredPopoverSize returns the target size used when the display has enough space.
+func PreferredPopoverSize() fyne.Size {
 	return fyne.NewSize(popoverWidth, popoverHeight)
 }
 
-func iconButton(res fyne.Resource, fn func()) *widget.Button {
-	b := widget.NewButtonWithIcon("", res, fn)
-	b.Importance = widget.LowImportance
-	return b
+// PopoverSize is kept as an alias for the original preferred-size accessor.
+func PopoverSize() fyne.Size { return PreferredPopoverSize() }
+
+func metadataText(text string, role typographyRole, colorName fyne.ThemeColorName) *canvas.Text {
+	return metadataTextForVariant(text, role, colorName, currentThemeVariant())
 }
 
-func metadataText(text string, size float32, bold bool, colorName fyne.ThemeColorName) *canvas.Text {
-	return metadataTextForVariant(text, size, bold, colorName, currentThemeVariant())
-}
-
-func metadataTextForVariant(text string, size float32, bold bool, colorName fyne.ThemeColorName, variant fyne.ThemeVariant) *canvas.Text {
+func metadataTextForVariant(text string, role typographyRole, colorName fyne.ThemeColorName, variant fyne.ThemeVariant) *canvas.Text {
 	t := canvas.NewText(text, systemColorForVariant(colorName, variant))
-	t.TextSize = size
-	t.TextStyle = fyne.TextStyle{Bold: bold}
+	applyTypography(t, role)
 	return t
 }
 
-func richText(text string, colorName fyne.ThemeColorName, sizeName fyne.ThemeSizeName, bold bool) *widget.RichText {
+func applyTypography(text *canvas.Text, role typographyRole) {
+	text.TextSize = typographySize(role)
+	text.TextStyle = role.style
+}
+
+func labelWithTypography(text string, alignment fyne.TextAlign, role typographyRole) *widget.Label {
+	label := widget.NewLabelWithStyle(text, alignment, role.style)
+	label.SizeName = role.sizeName
+	return label
+}
+
+func richText(text string, colorName fyne.ThemeColorName, role typographyRole) *widget.RichText {
 	r := widget.NewRichText(
 		&widget.TextSegment{
 			Text: text,
 			Style: widget.RichTextStyle{
 				ColorName: colorName,
-				SizeName:  sizeName,
-				TextStyle: fyne.TextStyle{Bold: bold},
+				SizeName:  role.sizeName,
+				TextStyle: role.style,
 			},
 		},
 	)
