@@ -35,8 +35,8 @@ type sourcesView struct {
 	addButton            *settingsAction
 	textSizeButton       *settingsAction
 	textSizeStatus       *widget.Label
-	submitButton         *namedIconButton
-	cancelButton         *namedIconButton
+	submitButton         *toolbarButton
+	cancelButton         *toolbarButton
 	backButton           *toolbarButton
 	addForm              *fyne.Container
 	busy                 bool
@@ -117,6 +117,7 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 		status:         labelWithTypography("", fyne.TextAlignLeading, typographyState),
 		textSizeStatus: labelWithTypography("", fyne.TextAlignLeading, typographyMetadata),
 	}
+	view.status.Wrapping = fyne.TextWrapBreak
 	variant := app.Settings().ThemeVariant()
 	view.entry.SetPlaceHolder("https://site.com/feed.xml")
 	view.status.Hide()
@@ -132,11 +133,17 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 		},
 	)
 	view.updateTextSizeControls(largerTextEnabled(app))
-	view.submitButton = newNamedIconButton("Adicionar fonte", iconForAction(iconAddFeed, variant), view.addSource)
-	view.cancelButton = newNamedIconButton(
-		"Cancelar adição de fonte",
+	view.cancelButton = newToolbarButton(
 		iconForAction(iconClose, variant),
+		false,
 		view.hideAddForm,
+		"Cancelar adição de fonte",
+	)
+	view.submitButton = newToolbarButton(
+		iconForAction(iconAddFeed, variant),
+		false,
+		view.addSource,
+		"Adicionar fonte",
 	)
 	view.submitButton.Disable()
 	view.addForm = container.NewVBox(
@@ -173,7 +180,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 		v.accessibilityHeading,
 		container.NewBorder(nil, nil, nil, v.textSizeButton, v.textSizeStatus),
 	)
-	section := container.New(layout.NewCustomPaddedVBoxLayout(16), sourcesSection, textSection)
+	section := container.New(layout.NewCustomPaddedVBoxLayout(16), textSection, sourcesSection)
 	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 6, 6), section))
 
 	v.exitButton = newSettingsAction("Sair do Look News", nil, theme.ColorNameError, onQuit)
@@ -223,10 +230,10 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.addButton.refreshTheme(variant)
 	}
 	if v.submitButton != nil {
-		v.submitButton.SetIcon(iconForAction(iconAddFeed, variant))
+		v.submitButton.setIcon(iconForAction(iconAddFeed, variant))
 	}
 	if v.cancelButton != nil {
-		v.cancelButton.SetIcon(iconForAction(iconClose, variant))
+		v.cancelButton.setIcon(iconForAction(iconClose, variant))
 	}
 	v.entry.Refresh()
 	v.status.Refresh()

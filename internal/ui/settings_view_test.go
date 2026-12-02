@@ -7,6 +7,7 @@ import (
 
 	"fyne.io/fyne/v2"
 	"fyne.io/fyne/v2/canvas"
+	fyneContainer "fyne.io/fyne/v2/container"
 	fyneTest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
@@ -47,8 +48,8 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		view.refreshTheme(variant)
 		assertActionIconResource(t, view.addButton.icon.Resource, iconAddFeed, variant)
-		assertActionIconResource(t, view.submitButton.Icon, iconAddFeed, variant)
-		assertActionIconResource(t, view.cancelButton.Icon, iconClose, variant)
+		assertActionIconResource(t, view.submitButton.icon.Resource, iconAddFeed, variant)
+		assertActionIconResource(t, view.cancelButton.icon.Resource, iconClose, variant)
 		assertActionIconResource(t, view.backButton.iconResource, iconBack, variant)
 
 		buttons, _ := sourceRowActions(view.rows.Objects[0])
@@ -303,6 +304,142 @@ func TestSettingsSourceListUsesFlatRowsAndBottomDividers(t *testing.T) {
 	if got, want := view.addButton.MinSize().Height, float32(30); got != want {
 		t.Errorf("add-feed action height = %v, want compact %v-point row", got, want)
 	}
+}
+
+func TestSettingsAccessibilitySectionPrecedesSourceList(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	content := view.content(func() {}, func() {})
+
+	accessibilityPosition, accessibilityFound := canvasObjectPosition(content, view.accessibilityHeading)
+	sourcesPosition, sourcesFound := canvasObjectPosition(content, view.rows)
+	if !accessibilityFound || !sourcesFound {
+		t.Fatal("settings content should contain the accessibility heading and source list")
+	}
+	if accessibilityPosition >= sourcesPosition {
+		t.Errorf("accessibility section position = %d, source list position = %d; want accessibility first", accessibilityPosition, sourcesPosition)
+	}
+}
+
+func TestSettingsErrorStatusWrapsLongURLs(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.setStatus("Não foi possível validar https://example.com/" + strings.Repeat("feed-segment-", 24))
+
+	if got, want := view.status.Wrapping, fyne.TextWrapBreak; got != want {
+		t.Errorf("settings status wrapping = %v, want long URLs to break within the popover", got)
+	}
+}
+
+func TestSettingsAddFormKeepsEntryWidthDuringFeedValidation(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	content := view.content(func() {}, func() {})
+	window := fyneTest.NewTempWindow(t, content)
+	window.Resize(fyne.NewSize(popoverWidth, popoverHeight))
+	window.Show()
+
+	view.showAddForm()
+	content.Resize(fyne.NewSize(popoverWidth, popoverHeight))
+	entryWidth := view.entry.Size().Width
+	submitButtonWidth := view.submitButton.MinSize().Width
+	view.setBusy(true)
+	content.Resize(fyne.NewSize(popoverWidth, popoverHeight))
+	busyEntryWidth := view.entry.Size().Width
+	busySubmitButtonWidth := view.submitButton.MinSize().Width
+
+	if entryWidth <= 0 {
+		t.Fatal("visible add-feed form should lay out the entry with a positive width")
+	}
+	if busyEntryWidth != entryWidth {
+		t.Errorf("entry width while validating = %v, want unchanged width %v", busyEntryWidth, entryWidth)
+	}
+	if busySubmitButtonWidth != submitButtonWidth {
+		t.Errorf("submit button width while validating = %v, want unchanged width %v", busySubmitButtonWidth, submitButtonWidth)
+	}
+}
+
+func TestSettingsAddFormUsesCompactAccessibleToolbarActions(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	for _, action := range []struct {
+		object fyne.CanvasObject
+		label  string
+	}{
+		{view.submitButton, "Adicionar fonte"},
+		{view.cancelButton, "Cancelar adição de fonte"},
+	} {
+		button, ok := action.object.(*toolbarButton)
+		if !ok {
+			t.Fatalf("settings form action %q should use a compact toolbar button", action.label)
+		}
+		if got, want := button.MinSize().Height, float32(28); got != want {
+			t.Errorf("settings form action %q height = %v, want %v", action.label, got, want)
+		}
+		if got := button.AccessibilityLabel(); got != action.label {
+			t.Errorf("settings form action accessible label = %q, want %q", got, action.label)
+		}
+	}
+}
+
+func TestOpeningSettingsAddFormStopsHiddenButtonFeedback(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	t.Cleanup(func() {
+		if view.addButton.pressTimer != nil {
+			view.addButton.pressTimer.Stop()
+		}
+		if view.addButton.animation != nil {
+			view.addButton.animation.Stop()
+		}
+	})
+
+	view.addButton.Tapped(nil)
+
+	if !view.addButton.Hidden || view.addForm.Hidden {
+		t.Fatal("tapping add-feed should switch from the action to the form")
+	}
+	if view.addButton.pressed || view.addButton.pressTimer != nil || view.addButton.animation != nil {
+		t.Error("hidden add-feed action should not keep press feedback, a timer, or an animation running")
+	}
+}
+
+func canvasObjectPosition(root, target fyne.CanvasObject) (int, bool) {
+	position := 0
+	foundPosition := -1
+	var walk func(fyne.CanvasObject)
+	walk = func(object fyne.CanvasObject) {
+		if object == target {
+			foundPosition = position
+		}
+		position++
+		if node, ok := object.(*fyne.Container); ok {
+			for _, child := range node.Objects {
+				walk(child)
+			}
+		} else if scroll, ok := object.(*fyneContainer.Scroll); ok {
+			walk(scroll.Content)
+		}
+	}
+	walk(root)
+	return foundPosition, foundPosition >= 0
 }
 
 func containsCanvasObject(object, target fyne.CanvasObject) bool {

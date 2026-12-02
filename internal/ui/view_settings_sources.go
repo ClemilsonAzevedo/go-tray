@@ -68,6 +68,7 @@ func (v *sourcesView) removeSource(source string) {
 }
 
 func (v *sourcesView) showAddForm() {
+	v.addButton.resetInteractionState()
 	v.addButton.Hide()
 	v.addForm.Show()
 	v.entry.SetText("")
@@ -86,6 +87,7 @@ func (v *sourcesView) hideAddForm() {
 }
 
 func (v *sourcesView) resetTransientState() {
+	v.addButton.resetInteractionState()
 	v.addForm.Hide()
 	v.addButton.Show()
 	v.entry.SetText("")
@@ -110,8 +112,8 @@ func (v *sourcesView) addSource() {
 	}
 
 	v.entry.SetText(source)
-	v.setBusy(true)
 	v.setStatus("")
+	v.setBusy(true)
 	go func() {
 		err := v.client.ValidateFeed(context.Background(), source)
 		fyne.Do(func() { v.finishAddingSource(source, err) })
@@ -153,13 +155,14 @@ func (v *sourcesView) setBusy(busy bool) {
 		v.entry.Disable()
 		v.submitButton.Disable()
 		v.cancelButton.Disable()
-		v.submitButton.SetText("Verificando…")
+		v.status.Importance = widget.MediumImportance
+		v.status.SetText("Verificando feed…")
+		v.status.Show()
 		return
 	}
 
 	v.entry.Enable()
 	v.cancelButton.Enable()
-	v.submitButton.SetText("")
 	v.handleEntryChange(v.entry.Text)
 }
 
