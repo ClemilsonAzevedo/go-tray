@@ -31,7 +31,9 @@ func Run() {
 	w.Resize(ui.PreferredPopoverSize())
 	w.SetFixedSize(true)
 	w.SetPadded(false)
-	content, commands := ui.Content(a, news.NewClient())
+	trayController := newTrayIconController()
+	content, commands := ui.Content(a, news.NewClient(), trayController.UpdateState)
+	a.Lifecycle().SetOnStopped(trayController.Close)
 	w.SetContent(content)
 	registerWindowShortcuts(w.Canvas(), commands, a.Quit, commandKeyModifier())
 	w.Canvas().SetOnTypedKey(
@@ -42,7 +44,7 @@ func Run() {
 		},
 	)
 
-	setupTray(a, desk, w, commands)
+	setupTray(a, desk, w, commands, trayController)
 
 	a.Lifecycle().SetOnStarted(
 		func() {

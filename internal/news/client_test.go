@@ -7,6 +7,7 @@ import (
 	"net/http/httptest"
 	"slices"
 	"strings"
+	"sync/atomic"
 	"testing"
 	"time"
 )
@@ -296,6 +297,82 @@ func TestNewsClientPublishesBackgroundRevalidation(t *testing.T) {
 		}
 	case <-time.After(time.Second):
 		t.Fatal("background revalidation did not publish its response")
+	}
+}
+
+func TestNewsClientSignalsBackgroundRevalidationStartAndFinish(t *testing.T) {
+	t.Parallel()
+
+	for _, test := range []struct {
+		name       string
+		statusCode int
+	}{
+		{name: "success", statusCode: http.StatusOK},
+		{name: "failure", statusCode: http.StatusServiceUnavailable},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			t.Parallel()
+			var requests atomic.Int32
+			requestStarted := make(chan struct{})
+			releaseResponse := make(chan struct{})
+			server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, _ *http.Request) {
+				if requests.Add(1) == 1 {
+					w.Header().Set("Cache-Control", "max-age=0, stale-while-revalidate=60")
+					_, _ = w.Write([]byte(`{"articles":[{"title":"cached"}],"total":1}`))
+					return
+				}
+				close(requestStarted)
+				<-releaseResponse
+				w.Header().Set("Cache-Control", "max-age=60")
+				if test.statusCode != http.StatusOK {
+					w.WriteHeader(test.statusCode)
+					_, _ = w.Write([]byte(`{"detail":"revalidation failed"}`))
+					return
+				}
+				_, _ = w.Write([]byte(`{"articles":[{"title":"fresh"}],"total":1}`))
+			}))
+			t.Cleanup(server.Close)
+
+			client := &Client{baseURL: server.URL, httpClient: server.Client()}
+			sources := []string{"https://example.com/feed.xml"}
+			type activity struct {
+				sources []string
+				active  bool
+			}
+			activities := make(chan activity, 2)
+			client.SetBackgroundRevalidationHandler(func(gotSources []string, active bool) {
+				activities <- activity{sources: gotSources, active: active}
+			})
+			if _, err := client.FetchArticles(context.Background(), sources); err != nil {
+				t.Fatalf("initial fetch: %v", err)
+			}
+			if response, err := client.FetchArticles(context.Background(), sources); err != nil || response.Articles[0].Title != "cached" {
+				t.Fatalf("stale fetch = %#v, %v; want cached article", response, err)
+			}
+
+			select {
+			case event := <-activities:
+				if !event.active || !slices.Equal(event.sources, sources) {
+					t.Fatalf("revalidation start event = %+v, want active for configured sources", event)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("background revalidation start was not reported")
+			}
+			select {
+			case <-requestStarted:
+			case <-time.After(time.Second):
+				t.Fatal("background request did not start")
+			}
+			close(releaseResponse)
+			select {
+			case event := <-activities:
+				if event.active || !slices.Equal(event.sources, sources) {
+					t.Fatalf("revalidation finish event = %+v, want inactive for configured sources", event)
+				}
+			case <-time.After(time.Second):
+				t.Fatal("background revalidation finish was not reported")
+			}
+		})
 	}
 }
 

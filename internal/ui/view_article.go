@@ -31,6 +31,16 @@ func articleRow(article news.Article, open func(string)) fyne.CanvasObject {
 }
 
 func articleRowForVariant(article news.Article, open func(string), variant fyne.ThemeVariant, onCopied ...func()) fyne.CanvasObject {
+	return articleRowForVariantWithReadState(article, open, variant, nil, onCopied...)
+}
+
+func articleRowForVariantWithReadState(
+	article news.Article,
+	open func(string),
+	variant fyne.ThemeVariant,
+	onReadStateChanged func(bool),
+	onCopied ...func(),
+) fyne.CanvasObject {
 	state := &articleRowState{
 		article: article,
 		variant: variant,
@@ -65,6 +75,9 @@ func articleRowForVariant(article news.Article, open func(string), variant fyne.
 	tappable.onHoverChange = state.setHovered
 	state.onReadStateChanged = func(read bool) {
 		tappable.setAccessibilityLabel(articleAccessibilityLabel(article, read))
+		if onReadStateChanged != nil {
+			onReadStateChanged(read)
+		}
 	}
 	copyLink := func(link string) {
 		if !isValidArticleURL(link) {

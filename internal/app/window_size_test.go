@@ -36,7 +36,7 @@ func TestPopoverContentMinimumFitsCompactDisplay(t *testing.T) {
 	app.Settings().SetTheme(ui.NewTheme())
 	t.Cleanup(app.Quit)
 
-	content, _ := ui.Content(app, nil)
+	content, _ := ui.Content(app, nil, nil)
 	available := fyne.NewSize(340, 250)
 	if minimum := content.MinSize(); minimum.Width > available.Width || minimum.Height > available.Height {
 		t.Fatalf("content minimum %v exceeds compact available area %v", minimum, available)

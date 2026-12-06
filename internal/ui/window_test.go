@@ -5,6 +5,7 @@ import (
 	"slices"
 	"testing"
 
+	"fyne.io/fyne/v2"
 	fyneTest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 )
@@ -32,6 +33,9 @@ func TestSettingsStayInlineAndAboutWindowUsesAppTitle(t *testing.T) {
 	showAboutWindow(app)
 	if got := aboutWin.Title(); got != appName {
 		t.Errorf("about window title = %q, want %q", got, appName)
+	}
+	if got, want := aboutWin.Canvas().Size(), fyne.NewSize(320, 280); got != want {
+		t.Errorf("about window content size = %v, want %v", got, want)
 	}
 	refreshAuxiliaryWindowsTheme(theme.VariantDark)
 	wantColor := color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameForeground, theme.VariantDark)).(color.NRGBA)

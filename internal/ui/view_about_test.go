@@ -42,10 +42,10 @@ func TestAboutScreenShowsOnlyRelevantAppAndCreatorInfo(t *testing.T) {
 	t.Cleanup(app.Quit)
 
 	view := aboutContent(app)
-	if got, want := view.description.Text, "Agregador de feeds RSS e Atom para a barra de menus. Reúne notícias recentes e abre artigos no navegador."; got != want {
+	if got, want := view.description.Text, "Feeds RSS e Atom em um só lugar. Abra os artigos no navegador."; got != want {
 		t.Errorf("about description = %q, want %q", got, want)
 	}
-	if got, want := view.creator.Text, "Clemilson Azevedo · Engenheiro de software"; got != want {
+	if got, want := view.creator.Text, "Por Clemilson Azevedo"; got != want {
 		t.Errorf("about creator info = %q, want %q", got, want)
 	}
 	for _, test := range []struct {
@@ -54,7 +54,7 @@ func TestAboutScreenShowsOnlyRelevantAppAndCreatorInfo(t *testing.T) {
 		url  string
 	}{
 		{view.portfolioLink, "Portfólio", "https://clema.dev"},
-		{view.projectLink, "Site do Look News", "https://look-news.clema.dev"},
+		{view.projectLink, "Site do app", "https://look-news.clema.dev"},
 	} {
 		if test.link.Text != test.text || test.link.URL.String() != test.url {
 			t.Errorf("about link = %q (%v), want %q (%s)", test.link.Text, test.link.URL, test.text, test.url)

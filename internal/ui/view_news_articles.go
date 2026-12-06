@@ -35,7 +35,13 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 		objects = append(objects, cacheErrorNotice(variant, v.refreshAction))
 	}
 	for index, article := range articles {
-		row := articleRowForVariant(article, v.openArticle, variant, v.showCopyFeedback)
+		row := articleRowForVariantWithReadState(
+			article,
+			v.openArticle,
+			variant,
+			func(bool) { v.publishTrayState() },
+			v.showCopyFeedback,
+		)
 		if state := articleRowStateFor(row); state != nil {
 			states = append(states, state)
 		}
@@ -69,6 +75,7 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 	v.stateAction = nil
 	v.list.Refresh()
 	v.animateArticleEntries(overlays, background)
+	v.publishTrayState()
 }
 
 func (v *newsView) setHoveredArticle(row *tappable, hovered bool) {

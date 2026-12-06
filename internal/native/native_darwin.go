@@ -149,34 +149,6 @@ static int popoverFocused(uintptr_t p) {
   return ((NSWindow *)p).isKeyWindow ? 1 : 0;
 }
 
-static NSButton *findButton(NSView *v) {
-  if ([v isKindOfClass:[NSButton class]]) return (NSButton *)v;
-  for (NSView *s in v.subviews) {
-    NSButton *b = findButton(s);
-    if (b) return b;
-  }
-  return nil;
-}
-
-// Marca a imagem do item da barra de menus como "template" (adapta ao
-// tema claro/escuro), como icon.setTemplateImage(true) no Electron.
-static void trayMakeTemplate(void) {
-  @try {
-    for (NSWindow *win in [NSApp windows]) {
-      if (![NSStringFromClass([win class]) containsString:@"StatusBar"]) continue;
-      NSButton *b = findButton(win.contentView);
-      if (b && b.image) {
-        NSImage *img = [b.image copy];
-        [img setSize:NSMakeSize(20.0, 20.0)];
-        [img setTemplate:YES];
-        b.image = img;
-      }
-    }
-  } @catch (NSException *e) {
-    NSLog(@"look-news: trayMakeTemplate: %@", e);
-  }
-}
-
 static void appActivate(void) {
   [NSApp activateIgnoringOtherApps:YES];
 }
@@ -379,9 +351,6 @@ func RenderSymbolPNG(name string) ([]byte, bool) {
 
 // ActivateApp brings the app to the foreground for its secondary windows.
 func ActivateApp() { C.appActivate() }
-
-// MarkTrayIconTemplate lets macOS adapt the tray icon to the menu bar theme.
-func MarkTrayIconTemplate() { C.trayMakeTemplate() }
 
 // StartPopoverPositioner reproduces the Electron popover behavior:
 //   - ao aparecer, posiciona junto ao tray (mac: abaixo da barra de menus;

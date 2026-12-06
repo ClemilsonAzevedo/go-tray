@@ -18,13 +18,15 @@ import (
 func (v *newsView) showMessage(message string) {
 	v.stateActionLabel = ""
 	v.stateAction = nil
+	v.stateActionCompact = false
 	v.showMessageForColor(message, theme.ColorNameDisabled)
 }
 
-func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, actionIcon iconAction, action func()) {
+func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, actionIcon iconAction, action func(), compact bool) {
 	v.stateActionLabel = actionLabel
 	v.stateActionIcon = actionIcon
 	v.stateAction = action
+	v.stateActionCompact = compact
 	v.showMessageForAlignment(message, colorName, fyne.TextAlignCenter)
 }
 
@@ -48,9 +50,13 @@ func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeC
 	}
 	stateObjects := []fyne.CanvasObject{messageText}
 	if v.stateActionLabel != "" && v.stateAction != nil {
+		var icon fyne.Resource
+		if !v.stateActionCompact {
+			icon = iconForAction(v.stateActionIcon, currentThemeVariant())
+		}
 		button := newActionButton(
 			v.stateActionLabel,
-			iconForAction(v.stateActionIcon, currentThemeVariant()),
+			icon,
 			v.stateAction,
 		)
 		stateObjects = append(stateObjects, container.NewCenter(button))

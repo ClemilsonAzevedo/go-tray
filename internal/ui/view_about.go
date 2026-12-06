@@ -29,11 +29,11 @@ func aboutContent(app fyne.App) *aboutView {
 		version: canvas.NewText("versão "+appVersion, systemColorForVariant(theme.ColorNameDisabled, variant)),
 		icon:    widget.NewIcon(themeIcon(variant, icEyePeachLight, icEyePeach)),
 		description: labelWithTypography(
-			"Agregador de feeds RSS e Atom para a barra de menus. Reúne notícias recentes e abre artigos no navegador.",
+			"Feeds RSS e Atom em um só lugar. Abra os artigos no navegador.",
 			fyne.TextAlignCenter,
 			typographyArticleSummary,
 		),
-		creator: labelWithTypography("Clemilson Azevedo · Engenheiro de software", fyne.TextAlignCenter, typographyMetadata),
+		creator: labelWithTypography("Por Clemilson Azevedo", fyne.TextAlignCenter, typographyMetadata),
 		portfolioLink: widget.NewHyperlinkWithStyle(
 			"Portfólio",
 			&url.URL{Scheme: "https", Host: "clema.dev"},
@@ -41,7 +41,7 @@ func aboutContent(app fyne.App) *aboutView {
 			fyne.TextStyle{},
 		),
 		projectLink: widget.NewHyperlinkWithStyle(
-			"Site do Look News",
+			"Site do app",
 			&url.URL{Scheme: "https", Host: "look-news.clema.dev"},
 			fyne.TextAlignCenter,
 			fyne.TextStyle{},

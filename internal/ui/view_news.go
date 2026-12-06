@@ -17,45 +17,48 @@ import (
 )
 
 type newsView struct {
-	app               fyne.App
-	client            news.Service
-	content           *fyne.Container
-	list              *fyne.Container
-	title             *canvas.Text
-	brandIcon         *widget.Icon
-	count             *canvas.Text
-	footerDot         *canvas.Text
-	updated           *canvas.Text
-	infoButton        *toolbarButton
-	settingsButton    *toolbarButton
-	settingsView      *sourcesView
-	separators        []*canvas.Rectangle
-	refreshButton     *toolbarButton
-	refreshAction     func()
-	openSettings      func()
-	navigator         *pageNavigator
-	rendered          []news.Article
-	renderedIsError   bool
-	message           string
-	stateActionLabel  string
-	stateActionIcon   iconAction
-	stateAction       func()
-	lastUpdated       time.Time
-	lastAttempt       time.Time
-	messageColorName  fyne.ThemeColorName
-	messageAlignment  fyne.TextAlign
-	refreshID         uint64
-	entryAnimation    *fyne.Animation
-	articleRows       []*tappable
-	articleStates     []*articleRowState
-	hoveredArticle    *tappable
-	copyFeedbackTimer *time.Timer
-	copyFeedbackID    uint64
-	copyPreviousText  string
-	copyPreviousColor color.Color
-	loading           bool
-	statusIsError     bool
-	motionReduced     func() bool
+	app                     fyne.App
+	client                  news.Service
+	content                 *fyne.Container
+	list                    *fyne.Container
+	title                   *canvas.Text
+	brandIcon               *widget.Icon
+	count                   *canvas.Text
+	footerDot               *canvas.Text
+	updated                 *canvas.Text
+	infoButton              *toolbarButton
+	settingsButton          *toolbarButton
+	settingsView            *sourcesView
+	separators              []*canvas.Rectangle
+	refreshButton           *toolbarButton
+	refreshAction           func()
+	openSettings            func()
+	navigator               *pageNavigator
+	rendered                []news.Article
+	renderedIsError         bool
+	message                 string
+	stateActionLabel        string
+	stateActionIcon         iconAction
+	stateAction             func()
+	stateActionCompact      bool
+	lastUpdated             time.Time
+	lastAttempt             time.Time
+	messageColorName        fyne.ThemeColorName
+	messageAlignment        fyne.TextAlign
+	refreshID               uint64
+	entryAnimation          *fyne.Animation
+	articleRows             []*tappable
+	articleStates           []*articleRowState
+	hoveredArticle          *tappable
+	copyFeedbackTimer       *time.Timer
+	copyFeedbackID          uint64
+	copyPreviousText        string
+	copyPreviousColor       color.Color
+	loading                 bool
+	backgroundRevalidations map[string]int
+	onTrayStateChanged      func(TrayState)
+	statusIsError           bool
+	motionReduced           func() bool
 }
 
 const (
@@ -64,18 +67,25 @@ const (
 	articleEntryStagger             = 24 * time.Millisecond
 )
 
-func newNewsContent(a fyne.App, client news.Service) (*fyne.Container, Commands) {
+func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(TrayState)) (*fyne.Container, Commands) {
 	view := &newsView{
-		app:     a,
-		client:  client,
-		list:    container.New(layout.NewCustomPaddedVBoxLayout(0)),
-		count:   metadataText("0 artigos", typographyMetadata, articleMetadataSecondaryColorName),
-		updated: metadataText("", typographyMetadata, statusMetadataColorName),
+		app:                     a,
+		client:                  client,
+		list:                    container.New(layout.NewCustomPaddedVBoxLayout(0)),
+		count:                   metadataText("0 artigos", typographyMetadata, articleMetadataSecondaryColorName),
+		updated:                 metadataText("", typographyMetadata, statusMetadataColorName),
+		onTrayStateChanged:      onTrayStateChanged,
+		backgroundRevalidations: make(map[string]int),
 	}
 	if updater, ok := client.(interface {
 		SetBackgroundUpdateHandler(func([]string, news.Response))
 	}); ok {
 		updater.SetBackgroundUpdateHandler(view.onBackgroundUpdate)
+	}
+	if updater, ok := client.(interface {
+		SetBackgroundRevalidationHandler(func([]string, bool))
+	}); ok {
+		updater.SetBackgroundRevalidationHandler(view.onBackgroundRevalidation)
 	}
 
 	view.title = canvas.NewText("look news", textMain())
@@ -276,6 +286,7 @@ func (v *newsView) refresh() {
 	snapshot := loadArticleSnapshot(v.app.Preferences())
 
 	v.loading = true
+	v.publishTrayState()
 	v.refreshID++
 	refreshID := v.refreshID
 	v.refreshButton.setLoading(true)
@@ -329,6 +340,42 @@ func (v *newsView) onBackgroundUpdate(sources []string, response news.Response) 
 	fyne.Do(func() { v.applyBackgroundUpdate(sources, response) })
 }
 
+func (v *newsView) onBackgroundRevalidation(sources []string, active bool) {
+	fyne.Do(func() { v.applyBackgroundRevalidation(sources, active) })
+}
+
+func (v *newsView) applyBackgroundRevalidation(sources []string, active bool) {
+	if v.backgroundRevalidations == nil {
+		v.backgroundRevalidations = make(map[string]int)
+	}
+	key := sourceListKey(sources)
+	if active {
+		v.backgroundRevalidations[key]++
+	} else if v.backgroundRevalidations[key] <= 1 {
+		delete(v.backgroundRevalidations, key)
+	} else {
+		v.backgroundRevalidations[key]--
+	}
+	v.publishTrayState()
+}
+
+func (v *newsView) trayState() TrayState {
+	state := TrayState{Loading: v.loading}
+	if v.app == nil {
+		return state
+	}
+	sources := loadSources(v.app)
+	state.Loading = state.Loading || v.backgroundRevalidations[sourceListKey(sources)] > 0
+	state.HasUnread = hasUnreadArticles(v.app.Preferences(), v.rendered)
+	return state
+}
+
+func (v *newsView) publishTrayState() {
+	if v.onTrayStateChanged != nil {
+		v.onTrayStateChanged(v.trayState())
+	}
+}
+
 func (v *newsView) applyBackgroundUpdate(sources []string, response news.Response) {
 	if !slices.Equal(sources, loadSources(v.app)) {
 		return
@@ -358,6 +405,7 @@ func (v *newsView) applyBackgroundUpdate(sources []string, response news.Respons
 }
 
 func (v *newsView) render(snapshot articleSnapshot, err error) {
+	defer v.publishTrayState()
 	v.cancelCopyFeedback()
 	v.count.Text = articleCount(snapshot.Total)
 	v.count.Refresh()
@@ -374,6 +422,7 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 				"Tentar novamente",
 				iconRefresh,
 				v.refreshAction,
+				false,
 			)
 			v.updated.Text = "erro ao atualizar"
 		}
@@ -391,6 +440,7 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 				"Gerenciar fontes",
 				iconSettings,
 				v.openSettings,
+				false,
 			)
 		} else {
 			v.showActionMessage(
@@ -399,6 +449,7 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 				"Atualizar notícias",
 				iconRefresh,
 				v.refreshAction,
+				true,
 			)
 		}
 	} else {

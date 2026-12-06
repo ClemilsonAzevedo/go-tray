@@ -157,7 +157,11 @@ func (c *Client) revalidateInBackground(endpoint string, cached cachedAPIRespons
 	}
 
 	go func() {
-		defer c.cache.finishRevalidation(endpoint)
+		c.notifyBackgroundRevalidation(sources, true)
+		defer func() {
+			c.cache.finishRevalidation(endpoint)
+			c.notifyBackgroundRevalidation(sources, false)
+		}()
 		ctx, cancel := context.WithTimeout(context.Background(), requestTimeout)
 		defer cancel()
 

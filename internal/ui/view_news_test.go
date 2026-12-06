@@ -46,6 +46,151 @@ func TestSameArticles(t *testing.T) {
 	}
 }
 
+func TestNewsViewTrayStateCombinesUnreadAndLoadingState(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	sources := []string{"https://example.com/feed.xml"}
+	app.Preferences().SetStringList(sourcesKey, sources)
+	articles := []news.Article{
+		{Link: "https://example.com/read"},
+		{Link: "https://example.com/unread"},
+	}
+	if !setArticleRead(articles[0].Link, true) {
+		t.Fatal("could not mark fixture article as read")
+	}
+
+	view := &newsView{
+		app:      app,
+		rendered: articles,
+		backgroundRevalidations: map[string]int{
+			sourceListKey(sources): 1,
+		},
+	}
+	if got := view.trayState(); got != (TrayState{Loading: true, HasUnread: true}) {
+		t.Errorf("tray state = %+v, want active loading with an unread article", got)
+	}
+
+	if !setArticleRead(articles[1].Link, true) {
+		t.Fatal("could not mark final fixture article as read")
+	}
+	if got := view.trayState(); got != (TrayState{Loading: true}) {
+		t.Errorf("tray state after all articles are read = %+v, want loading only", got)
+	}
+
+	view.loading = true
+	view.backgroundRevalidations = nil
+	if got := view.trayState(); got != (TrayState{Loading: true}) {
+		t.Errorf("tray state during foreground fetch = %+v, want loading", got)
+	}
+	view.loading = false
+	if got := view.trayState(); got != (TrayState{}) {
+		t.Errorf("tray state after fetch = %+v, want idle", got)
+	}
+}
+
+func TestNewsViewPublishesTrayStateWhenReadPreferencesChange(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	article := news.Article{Link: "https://example.com/unread"}
+	var states []TrayState
+	view := &newsView{
+		app:                app,
+		rendered:           []news.Article{article},
+		onTrayStateChanged: func(state TrayState) { states = append(states, state) },
+	}
+	view.publishTrayState()
+	setArticleRead(article.Link, true)
+	view.publishTrayState()
+	setArticleRead(article.Link, false)
+	view.publishTrayState()
+
+	want := []TrayState{{HasUnread: true}, {}, {HasUnread: true}}
+	if !slices.Equal(states, want) {
+		t.Errorf("tray state events = %+v, want %+v", states, want)
+	}
+}
+
+func TestNewsViewPublishesTrayStateForRefreshSuccessAndFailure(t *testing.T) {
+	article := news.Article{Link: "https://example.com/article", Title: "Article"}
+	for _, test := range []struct {
+		name string
+		err  error
+	}{
+		{name: "success"},
+		{name: "failure", err: errors.New("API unavailable")},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			app := fyneTest.NewApp()
+			t.Cleanup(app.Quit)
+			sources := []string{"https://example.com/feed.xml"}
+			app.Preferences().SetStringList(sourcesKey, sources)
+			var states []TrayState
+			view := &newsView{
+				app:                app,
+				list:               container.NewVBox(),
+				count:              canvas.NewText("0 artigos", color.Black),
+				updated:            canvas.NewText("atualizando...", color.Black),
+				refreshButton:      newToolbarButton(icRefresh, false, nil),
+				loading:            true,
+				refreshID:          1,
+				onTrayStateChanged: func(state TrayState) { states = append(states, state) },
+			}
+			view.publishTrayState()
+			view.completeRefresh(1, sources, articleSnapshot{
+				Articles: []news.Article{article},
+				Total:    1,
+				Updated:  time.Now(),
+			}, test.err)
+
+			if len(states) < 2 || states[0] != (TrayState{Loading: true}) {
+				t.Fatalf("tray state events = %+v, want a loading event followed by completion", states)
+			}
+			if got := states[len(states)-1]; got != (TrayState{HasUnread: true}) {
+				t.Errorf("tray state after %s = %+v, want unread article without loading", test.name, got)
+			}
+		})
+	}
+}
+
+func TestNewsViewPublishesBackgroundRevalidationAndUnreadChanges(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+	sources := []string{"https://example.com/feed.xml"}
+	app.Preferences().SetStringList(sourcesKey, sources)
+	var states []TrayState
+	view := &newsView{
+		app:                app,
+		list:               container.NewVBox(),
+		count:              canvas.NewText("0 artigos", color.Black),
+		updated:            canvas.NewText("", color.Black),
+		onTrayStateChanged: func(state TrayState) { states = append(states, state) },
+	}
+	view.applyBackgroundRevalidation(sources, true)
+	view.applyBackgroundUpdate(sources, news.Response{
+		Articles:  []news.Article{{Link: "https://example.com/article", Title: "Article"}},
+		Total:     1,
+		FetchedAt: time.Now(),
+	})
+	view.applyBackgroundRevalidation(sources, false)
+
+	if len(states) < 3 {
+		t.Fatalf("tray state events = %+v, want background start, update and finish", states)
+	}
+	if states[0] != (TrayState{Loading: true}) {
+		t.Errorf("background start state = %+v, want loading", states[0])
+	}
+	if got := states[len(states)-1]; got != (TrayState{HasUnread: true}) {
+		t.Errorf("background completion state = %+v, want unread article without loading", got)
+	}
+
+	articleLink := "https://example.com/article"
+	setArticleRead(articleLink, true)
+	view.publishTrayState()
+	if got := states[len(states)-1]; got != (TrayState{}) {
+		t.Errorf("tray state after marking background article read = %+v, want idle", got)
+	}
+}
+
 func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
 	app := fyneTest.NewApp()
 	t.Cleanup(app.Quit)
@@ -127,56 +272,61 @@ func TestNewsLoadingMessageIsCentered(t *testing.T) {
 func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 	article := news.Article{Link: "https://example.com/cached", Title: "Cached article"}
 	tests := []struct {
-		name         string
-		sources      []string
-		snapshot     articleSnapshot
-		err          error
-		message      string
-		action       string
-		usesSettings bool
-		showArticle  bool
-		colorName    fyne.ThemeColorName
-		icon         iconAction
-		richMessage  string
+		name           string
+		sources        []string
+		snapshot       articleSnapshot
+		err            error
+		message        string
+		action         string
+		usesSettings   bool
+		showArticle    bool
+		showActionIcon bool
+		colorName      fyne.ThemeColorName
+		icon           iconAction
+		richMessage    string
 	}{
 		{
-			name:         "no sources",
-			message:      "Adicione uma fonte RSS para começar.",
-			action:       "Gerenciar fontes",
-			usesSettings: true,
-			colorName:    theme.ColorNameDisabled,
-			icon:         iconSettings,
-			richMessage:  "Adicione uma fonte RSS para começar.",
+			name:           "no sources",
+			message:        "Adicione uma fonte RSS para começar.",
+			action:         "Gerenciar fontes",
+			usesSettings:   true,
+			showActionIcon: true,
+			colorName:      theme.ColorNameDisabled,
+			icon:           iconSettings,
+			richMessage:    "Adicione uma fonte RSS para começar.",
 		},
 		{
-			name:        "no articles",
-			sources:     []string{"https://example.com/feed.xml"},
-			message:     "Nenhum artigo por aqui ainda.",
-			action:      "Atualizar notícias",
-			colorName:   theme.ColorNameDisabled,
-			icon:        iconRefresh,
-			richMessage: "Nenhum artigo por aqui ainda.",
+			name:           "no articles",
+			sources:        []string{"https://example.com/feed.xml"},
+			message:        "Nenhum artigo por aqui ainda.",
+			action:         "Atualizar notícias",
+			showActionIcon: false,
+			colorName:      theme.ColorNameDisabled,
+			icon:           iconRefresh,
+			richMessage:    "Nenhum artigo por aqui ainda.",
 		},
 		{
-			name:        "error without snapshot",
-			sources:     []string{"https://example.com/feed.xml"},
-			err:         errors.New("private backend diagnostic"),
-			message:     "Não foi possível carregar as notícias.",
-			action:      "Tentar novamente",
-			colorName:   theme.ColorNameError,
-			icon:        iconRefresh,
-			richMessage: "Não foi possível carregar as notícias.",
+			name:           "error without snapshot",
+			sources:        []string{"https://example.com/feed.xml"},
+			err:            errors.New("private backend diagnostic"),
+			message:        "Não foi possível carregar as notícias.",
+			action:         "Tentar novamente",
+			showActionIcon: true,
+			colorName:      theme.ColorNameError,
+			icon:           iconRefresh,
+			richMessage:    "Não foi possível carregar as notícias.",
 		},
 		{
-			name:        "error with snapshot",
-			sources:     []string{"https://example.com/feed.xml"},
-			snapshot:    articleSnapshot{Articles: []news.Article{article}, Total: 1},
-			err:         errors.New("private backend diagnostic"),
-			action:      "Tentar novamente",
-			showArticle: true,
-			colorName:   theme.ColorNameWarning,
-			icon:        iconRefresh,
-			richMessage: "Não foi possível atualizar. Exibindo notícias salvas.",
+			name:           "error with snapshot",
+			sources:        []string{"https://example.com/feed.xml"},
+			snapshot:       articleSnapshot{Articles: []news.Article{article}, Total: 1},
+			err:            errors.New("private backend diagnostic"),
+			action:         "Tentar novamente",
+			showActionIcon: true,
+			showArticle:    true,
+			colorName:      theme.ColorNameWarning,
+			icon:           iconRefresh,
+			richMessage:    "Não foi possível atualizar. Exibindo notícias salvas.",
 		},
 	}
 
@@ -219,8 +369,12 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			if strings.Contains(view.message, "private backend diagnostic") {
 				t.Errorf("user-facing state exposes a technical error: %q", view.message)
 			}
-			if got, want := button.Icon.Name(), iconForAction(test.icon, theme.VariantLight).Name(); got != want {
-				t.Errorf("state action icon = %q, want %q", got, want)
+			if test.showActionIcon {
+				if got, want := button.Icon.Name(), iconForAction(test.icon, theme.VariantLight).Name(); got != want {
+					t.Errorf("state action icon = %q, want %q", got, want)
+				}
+			} else if button.Icon != nil {
+				t.Errorf("compact state action should not have an icon, got %q", button.Icon.Name())
 			}
 			body := findNewsRichText(view.list)
 			if body == nil || len(body.Segments) == 0 {
@@ -292,6 +446,7 @@ func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
 
 	refreshButton := newToolbarButton(icRefresh, false, nil)
 	refreshButton.setLoading(true)
+	var states []TrayState
 	view := &newsView{
 		app:           app,
 		list:          container.NewVBox(),
@@ -299,6 +454,9 @@ func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
 		updated:       canvas.NewText("atualizado agora", color.Black),
 		refreshButton: refreshButton,
 		loading:       true,
+		onTrayStateChanged: func(state TrayState) {
+			states = append(states, state)
+		},
 	}
 	view.refresh()
 
@@ -307,6 +465,9 @@ func TestNewsViewRefreshClearsSnapshotWhileLoadingWhenNoSources(t *testing.T) {
 	}
 	if view.loading || refreshButton.loading {
 		t.Error("refresh should stop loading when there are no sources")
+	}
+	if len(states) == 0 || states[len(states)-1] != (TrayState{}) {
+		t.Errorf("tray state after removing the final source = %+v, want idle", states)
 	}
 }
 
@@ -360,6 +521,7 @@ func TestNewsViewIgnoresFetchAfterSourcesRemoved(t *testing.T) {
 	}
 	refreshButton := newToolbarButton(icRefresh, false, nil)
 	refreshButton.setLoading(true)
+	var states []TrayState
 	view := &newsView{
 		app:           app,
 		list:          container.NewVBox(),
@@ -368,6 +530,9 @@ func TestNewsViewIgnoresFetchAfterSourcesRemoved(t *testing.T) {
 		refreshButton: refreshButton,
 		loading:       true,
 		refreshID:     1,
+		onTrayStateChanged: func(state TrayState) {
+			states = append(states, state)
+		},
 	}
 	view.refresh()
 
@@ -383,6 +548,9 @@ func TestNewsViewIgnoresFetchAfterSourcesRemoved(t *testing.T) {
 	}
 	if len(view.rendered) != 0 || view.message != "Adicione uma fonte RSS para começar." {
 		t.Errorf("view state after stale response = articles %v, message %q", view.rendered, view.message)
+	}
+	if len(states) != 1 || states[0] != (TrayState{}) {
+		t.Errorf("tray state after final source removal and late response = %+v, want only idle", states)
 	}
 }
 
@@ -563,7 +731,7 @@ func TestNewsInfoActionUsesSharedToolbarButton(t *testing.T) {
 	t.Cleanup(app.Quit)
 	app.Preferences().SetStringList(sourcesKey, []string{})
 
-	content, commands := Content(app, nil)
+	content, commands := Content(app, nil, nil)
 	if commands.CopyHoveredArticle == nil {
 		t.Fatal("news content should expose the copy-hovered-article command")
 	}

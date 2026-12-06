@@ -38,11 +38,12 @@ type apiErrorItem struct {
 
 // Client calls the Look News API and validates RSS feed URLs.
 type Client struct {
-	baseURL                 string
-	httpClient              *http.Client
-	cache                   httpResponseCache
-	backgroundUpdateMu      sync.RWMutex
-	backgroundUpdateHandler func([]string, Response)
+	baseURL                   string
+	httpClient                *http.Client
+	cache                     httpResponseCache
+	backgroundUpdateMu        sync.RWMutex
+	backgroundUpdateHandler   func([]string, Response)
+	backgroundActivityHandler func([]string, bool)
 }
 
 var _ Service = (*Client)(nil)
@@ -67,6 +68,23 @@ func (c *Client) SetBackgroundUpdateHandler(handler func([]string, Response)) {
 	c.backgroundUpdateMu.Lock()
 	c.backgroundUpdateHandler = handler
 	c.backgroundUpdateMu.Unlock()
+}
+
+// SetBackgroundRevalidationHandler registers a callback for background cache
+// revalidations, reporting both start and finish, including failed requests.
+func (c *Client) SetBackgroundRevalidationHandler(handler func([]string, bool)) {
+	c.backgroundUpdateMu.Lock()
+	c.backgroundActivityHandler = handler
+	c.backgroundUpdateMu.Unlock()
+}
+
+func (c *Client) notifyBackgroundRevalidation(sources []string, active bool) {
+	c.backgroundUpdateMu.RLock()
+	handler := c.backgroundActivityHandler
+	c.backgroundUpdateMu.RUnlock()
+	if handler != nil {
+		handler(slices.Clone(sources), active)
+	}
 }
 
 // FetchArticles retrieves and sorts articles from the configured RSS sources.

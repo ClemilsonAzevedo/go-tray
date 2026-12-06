@@ -11,7 +11,7 @@ func showAboutWindow(app fyne.App) {
 	window := app.NewWindow(appName)
 	aboutWin = window
 	window.SetFixedSize(true)
-	window.Resize(fyne.NewSize(320, 300))
+	window.Resize(fyne.NewSize(320, 280))
 	window.SetOnClosed(func() {
 		aboutWin = nil
 		aboutWindowView = nil

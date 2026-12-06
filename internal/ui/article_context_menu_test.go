@@ -1,6 +1,7 @@
 package ui
 
 import (
+	"slices"
 	"strings"
 	"testing"
 
@@ -216,7 +217,14 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 	const link = "https://example.com/article"
 	var opened string
 	copyFeedback := 0
-	row := articleRowForVariant(news.Article{Link: link, Title: "Story"}, func(value string) { opened = value }, theme.VariantLight, func() { copyFeedback++ })
+	var readStateChanges []bool
+	row := articleRowForVariantWithReadState(
+		news.Article{Link: link, Title: "Story"},
+		func(value string) { opened = value },
+		theme.VariantLight,
+		func(read bool) { readStateChanges = append(readStateChanges, read) },
+		func() { copyFeedback++ },
+	)
 	container, ok := row.(*fyne.Container)
 	if !ok || len(container.Objects) != 2 {
 		t.Fatalf("article row = %#v, want tappable content and separator only", row)
@@ -233,6 +241,9 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 	if !articleIsRead(link) {
 		t.Error("opening an article by primary tap should mark it as read")
 	}
+	if got, want := readStateChanges, []bool{true}; !slices.Equal(got, want) {
+		t.Errorf("read-state changes after opening article = %v, want %v", got, want)
+	}
 	item.contextMenu.Items[0].Action()
 	item.contextMenu.Items[1].Action()
 	if got := app.Clipboard().Content(); got != link {
@@ -240,6 +251,10 @@ func TestArticleContextMenuPreservesPrimaryTapAndRowLayout(t *testing.T) {
 	}
 	if copyFeedback != 1 {
 		t.Errorf("copy feedback callback count = %d, want 1", copyFeedback)
+	}
+	item.contextMenu.Items[3].Action()
+	if got, want := readStateChanges, []bool{true, true, false}; !slices.Equal(got, want) {
+		t.Errorf("read-state changes after context menu = %v, want %v", got, want)
 	}
 	if got := row.MinSize().Height; got != rowHeight {
 		t.Errorf("row height after context actions = %v, want unchanged height %v", got, rowHeight)

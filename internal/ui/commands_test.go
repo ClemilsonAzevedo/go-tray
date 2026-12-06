@@ -12,7 +12,7 @@ func TestContentExposesRefreshAndSettingsCommands(t *testing.T) {
 	t.Cleanup(app.Quit)
 	app.Preferences().SetStringList(sourcesKey, []string{})
 
-	content, commands := Content(app, nil)
+	content, commands := Content(app, nil, nil)
 	if content == nil {
 		t.Fatal("content should be returned")
 	}

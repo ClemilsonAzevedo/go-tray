@@ -1,6 +1,8 @@
 package ui
 
 import (
+	"slices"
+	"strings"
 	"sync"
 
 	"fyne.io/fyne/v2"
@@ -22,9 +24,26 @@ type Commands struct {
 	ResetTransientState func()
 }
 
+// TrayState describes article and network activity shown by the app's tray icon.
+type TrayState struct {
+	Loading   bool
+	HasUnread bool
+}
+
 // Content creates the main news panel and its app-shell commands.
-func Content(a fyne.App, service news.Service) (*fyne.Container, Commands) {
-	return newNewsContent(a, service)
+func Content(a fyne.App, service news.Service, onTrayStateChanged func(TrayState)) (*fyne.Container, Commands) {
+	return newNewsContent(a, service, onTrayStateChanged)
+}
+
+func sourceListKey(sources []string) string {
+	return strings.Join(sources, "\x00")
+}
+
+func hasUnreadArticles(preferences fyne.Preferences, articles []news.Article) bool {
+	readLinks := preferences.StringList(articleReadStatePreference)
+	return slices.ContainsFunc(articles, func(article news.Article) bool {
+		return !slices.Contains(readLinks, article.Link)
+	})
 }
 
 func observeTheme(a fyne.App, onChange func(fyne.ThemeVariant)) {
