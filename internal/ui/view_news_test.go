@@ -102,6 +102,26 @@ func TestNewsStateMessageUsesSemanticTypography(t *testing.T) {
 	if segment.Style.SizeName != typographyState.sizeName || segment.Style.TextStyle != typographyState.style {
 		t.Errorf("state message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyState.sizeName, typographyState.style)
 	}
+	if segment.Style.Alignment != fyne.TextAlignCenter {
+		t.Errorf("state message alignment = %v, want centered", segment.Style.Alignment)
+	}
+}
+
+func TestNewsLoadingMessageIsCentered(t *testing.T) {
+	view := &newsView{list: container.NewVBox()}
+	view.showMessage("Carregando notícias…")
+
+	body := findNewsRichText(view.list)
+	if body == nil || len(body.Segments) == 0 {
+		t.Fatal("loading state should include its message")
+	}
+	segment, ok := body.Segments[0].(*widget.TextSegment)
+	if !ok {
+		t.Fatalf("loading message segment = %#v, want text", body.Segments[0])
+	}
+	if segment.Style.Alignment != fyne.TextAlignCenter {
+		t.Errorf("loading message alignment = %v, want centered", segment.Style.Alignment)
+	}
 }
 
 func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
@@ -212,6 +232,15 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			}
 			if segment.Text != test.richMessage || segment.Style.ColorName != test.colorName {
 				t.Errorf("state message = %q with role %q, want %q with role %q", segment.Text, segment.Style.ColorName, test.richMessage, test.colorName)
+			}
+			if !test.showArticle {
+				segment, ok := body.Segments[0].(*widget.TextSegment)
+				if !ok {
+					t.Fatal("static state should use a text segment")
+				}
+				if segment.Style.Alignment != fyne.TextAlignCenter {
+					t.Errorf("static state %q message alignment = %v, want centered", test.name, segment.Style.Alignment)
+				}
 			}
 			if test.showArticle && findCanvasText(view.list, article.Title) == nil {
 				t.Error("cached article should remain visible alongside the retry action")

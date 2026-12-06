@@ -22,6 +22,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	v.rows.Objects = nil
 	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
 	sources := loadSources(v.app)
+	v.rows.Add(container.NewVBox(v.addButton, v.addForm))
 	if len(sources) == 0 {
 		v.rows.Add(
 			container.NewPadded(
@@ -51,7 +52,6 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 		divider.SetMinSize(fyne.NewSize(0, 1))
 		v.rows.Add(container.NewVBox(rowContent, divider))
 	}
-	v.rows.Add(container.NewVBox(v.addButton, v.addForm))
 	v.rows.Refresh()
 }
 

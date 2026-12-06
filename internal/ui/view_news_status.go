@@ -12,6 +12,7 @@ import (
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
 )
 
 func (v *newsView) showMessage(message string) {
@@ -24,10 +25,14 @@ func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorNa
 	v.stateActionLabel = actionLabel
 	v.stateActionIcon = actionIcon
 	v.stateAction = action
-	v.showMessageForColor(message, colorName)
+	v.showMessageForAlignment(message, colorName, fyne.TextAlignCenter)
 }
 
 func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColorName) {
+	v.showMessageForAlignment(message, colorName, fyne.TextAlignCenter)
+}
+
+func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeColorName, alignment fyne.TextAlign) {
 	v.stopArticleEntryAnimation()
 	v.hoveredArticle = nil
 	v.articleRows = nil
@@ -35,7 +40,13 @@ func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColor
 	v.rendered = nil
 	v.renderedIsError = false
 	v.message = message
-	stateObjects := []fyne.CanvasObject{richText(message, colorName, typographyState)}
+	v.messageAlignment = alignment
+	messageText := richText(message, colorName, typographyState)
+	if segment, ok := messageText.Segments[0].(*widget.TextSegment); ok {
+		segment.Style.Alignment = alignment
+		messageText.Refresh()
+	}
+	stateObjects := []fyne.CanvasObject{messageText}
 	if v.stateActionLabel != "" && v.stateAction != nil {
 		button := newActionButton(
 			v.stateActionLabel,

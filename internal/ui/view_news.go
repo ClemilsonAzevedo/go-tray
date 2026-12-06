@@ -43,6 +43,7 @@ type newsView struct {
 	lastUpdated       time.Time
 	lastAttempt       time.Time
 	messageColorName  fyne.ThemeColorName
+	messageAlignment  fyne.TextAlign
 	refreshID         uint64
 	entryAnimation    *fyne.Animation
 	articleRows       []*tappable
@@ -187,8 +188,8 @@ func (v *newsView) resetTransientState() {
 		if v.navigator != nil {
 			canvasObject = v.navigator.content
 		}
-		if canvas := v.app.Driver().CanvasForObject(canvasObject); canvas != nil {
-			canvas.Unfocus()
+		if canvasForObject := v.app.Driver().CanvasForObject(canvasObject); canvasForObject != nil {
+			canvasForObject.Unfocus()
 		}
 	}
 	for _, row := range v.articleRows {
@@ -244,7 +245,7 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 		v.rendered = nil
 		v.showArticlesForVariant(articles, variant)
 	} else if v.message != "" {
-		v.showMessageForColor(v.message, v.messageColorName)
+		v.showMessageForAlignment(v.message, v.messageColorName, v.messageAlignment)
 	}
 	v.content.Refresh()
 }

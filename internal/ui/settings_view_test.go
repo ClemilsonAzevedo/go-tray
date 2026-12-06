@@ -22,7 +22,7 @@ func TestSettingsSourceRowsOnlyOfferRemoveAction(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	view.content(func() {}, func() {})
-	buttons, tappables := sourceRowActions(view.rows.Objects[0])
+	buttons, tappables := sourceRowActions(view.rows.Objects[1])
 	if got, want := tappables, 1; got != want {
 		t.Fatalf("source row actions = %d, want only the remove action", got)
 	}
@@ -52,7 +52,7 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 		assertActionIconResource(t, view.cancelButton.icon.Resource, iconClose, variant)
 		assertActionIconResource(t, view.backButton.iconResource, iconBack, variant)
 
-		buttons, _ := sourceRowActions(view.rows.Objects[0])
+		buttons, _ := sourceRowActions(view.rows.Objects[1])
 		if len(buttons) != 1 {
 			t.Fatalf("source row toolbar buttons for variant %v = %d, want one remove action", variant, len(buttons))
 		}
@@ -287,12 +287,12 @@ func TestSettingsSourceListUsesFlatRowsAndBottomDividers(t *testing.T) {
 	if got, want := len(view.rows.Objects), 3; got != want {
 		t.Fatalf("source list items = %d, want %d including the add-feed item", got, want)
 	}
-	addFeedItem := view.rows.Objects[len(view.rows.Objects)-1]
+	addFeedItem := view.rows.Objects[0]
 	if !containsCanvasObject(addFeedItem, view.addButton) {
-		t.Fatal("last source-list item does not contain the add-feed button")
+		t.Fatal("first source-list item does not contain the add-feed button")
 	}
 
-	for i, row := range view.rows.Objects[:len(view.rows.Objects)-1] {
+	for i, row := range view.rows.Objects[1:] {
 		divider := sourceRowDivider(t, row)
 		if got := color.NRGBAModel.Convert(divider.FillColor).(color.NRGBA); got != wantColor {
 			t.Errorf("source divider %d color = %v, want %v", i, got, wantColor)
