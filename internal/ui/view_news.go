@@ -20,7 +20,10 @@ type newsView struct {
 	content                    *fyne.Container
 	list                       *fyne.Container
 	categoryChips              *fyne.Container
+	categorySegmentLayout      *categorySegmentsLayout
+	categorySelectionAnimation *fyne.Animation
 	categorySelectorBackground *canvas.Rectangle
+	categorySelectorScroll     *container.Scroll
 	title                      *canvas.Text
 	brandIcon                  *widget.Icon
 	count                      *canvas.Text
@@ -71,11 +74,13 @@ const (
 )
 
 func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(TrayState)) (*fyne.Container, Commands) {
+	categorySegmentLayout := &categorySegmentsLayout{}
 	view := &newsView{
 		app:                     a,
 		client:                  client,
 		list:                    container.New(layout.NewCustomPaddedVBoxLayout(0)),
-		categoryChips:           container.NewHBox(),
+		categoryChips:           container.New(categorySegmentLayout),
+		categorySegmentLayout:   categorySegmentLayout,
 		count:                   metadataText("0 artigos", typographyMetadata, articleMetadataSecondaryColorName),
 		updated:                 metadataText("", typographyMetadata, statusMetadataColorName),
 		onTrayStateChanged:      onTrayStateChanged,
@@ -96,6 +101,8 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 	applyTypography(view.title, typographyScreenTitle)
 
 	variant := a.Settings().ThemeVariant()
+	view.categorySegmentLayout.indicator = canvas.NewRectangle(categoryChipSurfaceColor(variant, true))
+	view.categorySegmentLayout.indicator.CornerRadius = 7
 	view.refreshAction = view.refresh
 	view.refreshButton = newToolbarButton(
 		iconForAction(iconRefresh, variant),
@@ -103,6 +110,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		view.refreshAction,
 		"Atualizar notícias",
 	)
+	view.refreshButton.setTransparentRestingBackground()
 	view.refreshButton.setIconFrames(refreshIconFrames())
 	var navigator *pageNavigator
 	var settingsContent fyne.CanvasObject
@@ -121,6 +129,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		view.openSettings,
 		"Configurações",
 	)
+	view.settingsButton.setTransparentRestingBackground()
 	view.brandIcon = widget.NewIcon(themeIcon(a.Settings().ThemeVariant(), icEyeLight, icEye))
 	brand := container.New(
 		layout.NewCustomPaddedHBoxLayout(6),
@@ -140,13 +149,12 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		container.New(layout.NewCustomPaddedHBoxLayout(0), brand, layout.NewSpacer(), actions),
 	)
 	view.rebuildCategoryChips()
-	view.categorySelectorBackground = canvas.NewRectangle(systemColorForVariant(theme.ColorNameInputBackground, variant))
-	view.categorySelectorBackground.CornerRadius = 12
-	categoryScroll := container.NewHScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 4, 4), view.categoryChips))
-	categorySelector := container.NewStack(view.categorySelectorBackground, categoryScroll)
+	categorySelector, selectorBackground, selectorScroll := newCategorySelector(view.categoryChips, variant)
+	view.categorySelectorBackground = selectorBackground
+	view.categorySelectorScroll = selectorScroll
 	header := container.NewVBox(
 		mainHeader,
-		container.New(layout.NewCustomPaddedLayout(0, 8, 14, 14), categorySelector),
+		container.New(layout.NewCustomPaddedLayout(0, 6, 16, 16), categorySelector),
 	)
 
 	view.footerDot = metadataText("·", typographyMetadata, statusMetadataColorName)
@@ -156,6 +164,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		func() { showAboutWindow(a) },
 		"Sobre o Look News",
 	)
+	view.infoButton.setTransparentRestingBackground()
 	footer := container.New(
 		layout.NewCustomPaddedLayout(6, 6, 14, 14),
 		container.New(
@@ -207,6 +216,11 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 
 func (v *newsView) resetTransientState() {
 	v.stopArticleEntryAnimation()
+	v.stopCategorySelectionAnimation()
+	if v.categorySegmentLayout != nil && v.categoryChips != nil && v.app != nil {
+		v.categorySegmentLayout.selectionPosition = float32(selectedCategoryIndex(loadCategories(v.app.Preferences()), v.selectedCategory))
+		v.categoryChips.Refresh()
+	}
 	v.clearCopyFeedback()
 	if v.app != nil {
 		canvasObject := fyne.CanvasObject(v.content)
@@ -258,7 +272,7 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.updated.Color = systemColorForVariant(updatedColorName, variant)
 	v.updated.Refresh()
 	if v.categorySelectorBackground != nil {
-		v.categorySelectorBackground.FillColor = systemColorForVariant(theme.ColorNameInputBackground, variant)
+		v.categorySelectorBackground.FillColor = categorySelectorTrackColor(variant)
 		v.categorySelectorBackground.Refresh()
 	}
 	v.rebuildCategoryChipsForVariant(variant)

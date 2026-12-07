@@ -134,6 +134,37 @@ func TestToolbarButtonTapShowsPressedFeedback(t *testing.T) {
 	button.stopPressFeedback()
 }
 
+func TestToolbarButtonHasNoRestingBackground(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	button := newToolbarButton(iconForAction(iconInfo, theme.VariantLight), false, func() {}, "Sobre o Look News")
+	button.motionReduced = func() bool { return true }
+	button.setTransparentRestingBackground()
+	if got := color.NRGBAModel.Convert(button.background.FillColor).(color.NRGBA); got.A != 0 {
+		t.Errorf("resting background = %v, want transparent", got)
+	}
+	button.MouseIn(nil)
+	if got := color.NRGBAModel.Convert(button.background.FillColor).(color.NRGBA); got.A == 0 {
+		t.Error("hover should retain visible interaction feedback")
+	}
+	if button.animation != nil {
+		button.animation.Stop()
+	}
+}
+
+func TestToolbarButtonKeepsDefaultBackgroundUnlessConfigured(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	button := newToolbarButton(iconForAction(iconBack, theme.VariantLight), false, func() {}, "Voltar")
+	if got, want := color.NRGBAModel.Convert(button.background.FillColor).(color.NRGBA), buttonStateColor(false, true, false, false); got != want {
+		t.Errorf("default resting background = %v, want %v", got, want)
+	}
+}
+
 func TestToolbarButtonFocusAndPressedStatesHaveDistinctVisuals(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
