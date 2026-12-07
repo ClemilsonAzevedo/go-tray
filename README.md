@@ -1,52 +1,60 @@
 <div align="center">
   <img src="internal/app/assets/icon.png" alt="Ícone do Look News" width="180" />
   <h1>Look News</h1>
-  <p>Suas notícias RSS em um popover na barra de menus do macOS.</p>
+  <p>Seu leitor de notícias. Na barra de menus.</p>
+  <p>
+    <a href="https://look-news.clema.dev/#instalacao"><strong>Site oficial e downloads</strong></a>
+    ·
+    <a href="https://github.com/ClemilsonAzevedo/go-tray/releases/latest">Todas as versões</a>
+  </p>
 </div>
 
 <p align="center">
   <img src="docs/assets/100b8.png" alt="Tela principal do Look News aberta na barra de menus, com a lista de notícias" width="380" />
 </p>
 
-## O que o app oferece
+## Sobre o Look News
+
+O Look News reúne notícias de feeds RSS e Atom em um popover na barra de menus do macOS. O aplicativo é desenvolvido em Go com Fyne; os links das notícias são abertos no navegador padrão — não há um leitor de artigos integrado.
+
+## Recursos
 
 - Reúne notícias de feeds RSS e Atom em uma janela compacta na barra de menus.
-- Permite adicionar e remover fontes nas configurações; cada feed é validado antes de ser salvo.
-- Mostra título, fonte, horário e resumo. Selecionar uma notícia abre o link no navegador padrão.
-- No menu de contexto da notícia, é possível copiar o link ou alternar entre lida e não lida.
-- Atualiza manualmente ou de forma periódica e mantém um retrato local das notícias para exibir se a API estiver indisponível.
-- Usa o cache HTTP e os cabeçalhos de cache da API para evitar solicitações desnecessárias.
-- Acompanha a aparência clara ou escura do macOS, oferece texto maior e respeita a preferência do sistema por movimento reduzido.
+- Adicione e remova fontes nas configurações; o app valida cada feed antes de salvá-lo.
+- Veja título, fonte, horário e resumo; abra a notícia no navegador ou copie seu link.
+- Marque notícias como lidas ou não lidas pelo menu de contexto.
+- Atualize manualmente ou aguarde a atualização periódica. Uma cópia local das notícias permanece disponível quando a API está indisponível.
+- Acompanhe a aparência clara ou escura do sistema, aumente o texto e respeite a preferência por movimento reduzido.
 
-As fontes, o estado de leitura, a opção de texto maior e o retrato de notícias são guardados nas preferências locais do app. O Look News não inclui um leitor de artigos: as notícias são abertas no navegador.
+As fontes, o estado de leitura, a opção de texto maior e a cópia local das notícias são armazenados nas preferências do app.
 
-## Instalação
+## Baixar e instalar
 
-### Pelo Terminal (macOS)
+O [site oficial](https://look-news.clema.dev/#instalacao) é o ponto de partida para baixar o Look News. As versões publicadas estão nas [Releases do GitHub](https://github.com/ClemilsonAzevedo/go-tray/releases/latest) e incluem pacotes para macOS Apple Silicon (`arm64`) e Intel (`x86_64`), nos formatos `.dmg` e `.zip`, além do arquivo `SHA256SUMS.txt` para conferir os downloads.
 
-Execute este comando no Terminal. O instalador verifica os pré-requisitos antes de alterar o app instalado:
+### Instalação manual
+
+1. Baixe na página de [Releases](https://github.com/ClemilsonAzevedo/go-tray/releases/latest) o `.dmg` ou `.zip` correspondente ao processador do seu Mac.
+2. Abra o `.dmg` e arraste `Look News.app` para **Aplicativos**. Se baixou o `.zip`, descompacte-o e mova o app para essa pasta.
+3. Abra o Look News; o ícone aparecerá na barra de menus.
+
+O app não é assinado nem notarizado. Se o macOS bloquear a primeira abertura, clique no app com o botão direito (ou `Control` + clique), escolha **Abrir** e confirme.
+
+### Instalar pelo Terminal
+
+O instalador oficial compila o app no seu Mac. Antes de executá-lo, confira o [script de instalação](https://github.com/ClemilsonAzevedo/go-tray/blob/main/install.sh). São necessários macOS, Git, Go `1.26.0` ou posterior e as ferramentas de linha de comando do Xcode com o compilador Clang.
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ClemilsonAzevedo/go-tray/main/install.sh | bash
 ```
 
-São necessários Git, Go `1.26.0` ou posterior e as ferramentas de linha de comando do Xcode com o compilador Clang. Se faltar algum requisito, o instalador informa como obtê-lo e encerra sem alterar o app instalado. Se o clone do Git falhar, ele tenta baixar o código-fonte como arquivo; se a conexão ou o DNS também impedirem esse acesso, a instalação termina sem remover a versão existente. Com os requisitos atendidos, compila e abre o app, instalando-o em `/Applications` ou em `~/Applications` se a pasta do sistema não puder ser gravada. Uma versão anterior só é substituída depois que a nova compilação está pronta. Não é necessária uma conta de desenvolvedor Apple.
+O instalador verifica os requisitos antes de começar e instala em `/Applications` ou em `~/Applications`, conforme as permissões. Se já houver uma versão instalada, ela é preservada até que a nova compilação esteja pronta.
 
-### Instalação manual
+## Usar o aplicativo
 
-1. Baixe na página de [Releases](https://github.com/ClemilsonAzevedo/go-tray/releases) o pacote `arm64` (Apple Silicon) ou `x86_64` (Intel).
-2. Abra o `.dmg` e arraste `Look News.app` para **Aplicativos**, ou descompacte o `.zip` e mova o app para a mesma pasta.
-3. Abra o Look News; o ícone aparecerá na barra de menus.
+Clique no ícone do Look News na barra de menus para abrir as notícias. Use os botões do popover para atualizar a lista ou abrir as configurações; nas configurações, gerencie feeds RSS/Atom e aumente o texto.
 
-Cada release inclui builds nativos para Apple Silicon (`arm64`) e Intel (`x86_64`), nos formatos `.dmg` e `.zip`, além de `SHA256SUMS.txt` para conferir os arquivos.
-
-Como o app não é assinado nem notarizado, o macOS pode exibir um aviso na primeira abertura. Se isso acontecer, clique no app com o botão direito (ou `Control` + clique), escolha **Abrir** e confirme.
-
-## Uso
-
-Clique no ícone do Look News na barra de menus para abrir as notícias. Os botões no topo permitem atualizar a lista ou abrir as configurações; no rodapé, o botão de informação abre a janela **Sobre**. Nas configurações, gerencie fontes RSS/Atom, aumente o texto ou encerre o app.
-
-Na lista, use o menu de contexto de uma notícia para abrir no navegador, copiar o link ou alterar o estado de leitura. O popover também oferece estes atalhos no macOS:
+No menu de contexto de uma notícia, você pode abri-la no navegador, copiar o link ou alterar o estado de leitura. No macOS, estes atalhos ficam disponíveis:
 
 | Atalho | Ação |
 | --- | --- |
@@ -56,49 +64,36 @@ Na lista, use o menu de contexto de uma notícia para abrir no navegador, copiar
 | `⌘ Q` | Sair do Look News |
 | `Esc` | Fechar o popover |
 
-## Configuração
+## Configuração avançada
 
-O app usa a [API de produção](https://look-news-api.onrender.com) por padrão. Consulte a [documentação Swagger](https://look-news-api.onrender.com/swagger) para conhecer a API.
+O app usa a [API de notícias](https://look-news-api.onrender.com) por padrão. A lista de feeds é gerenciada nas configurações do aplicativo; não há uma variável de ambiente para as fontes. Para alterar a API ou o intervalo mínimo entre atualizações automáticas, defina:
 
 | Variável | Padrão | Descrição |
 | --- | --- | --- |
 | `LOOK_NEWS_BACKEND_URL` | [`https://look-news-api.onrender.com`](https://look-news-api.onrender.com) | URL base da API de notícias. |
 | `LOOK_NEWS_POLL_INTERVAL_MS` | `300000` (5 minutos) | Intervalo mínimo entre atualizações automáticas, em milissegundos. Valores inválidos ou não positivos usam o padrão. |
 
-As fontes são gerenciadas dentro do app; não há uma variável de ambiente para a lista de feeds.
+Consulte a [documentação Swagger](https://look-news-api.onrender.com/swagger) para ver a API.
 
 ## Desenvolvimento
 
-Requer Go `1.26.0` ou posterior e, no macOS, as ferramentas de linha de comando do Xcode. O `make` facilita as tarefas comuns:
-
-```bash
-make setup       # baixa dependências e instala Air e a CLI do Fyne
-make run         # executa com hot reload
-make run-once    # executa uma vez, sem hot reload
-```
-
-Para validar ou empacotar:
-
-```bash
-make test
-make test-accessibility
-make verify
-make package-darwin
-```
-
-Para ver todos os comandos disponíveis, execute `make`. Também é possível iniciar o app diretamente com Go:
+Para executar o projeto, use Go `1.26.0` ou posterior. No macOS, também são necessárias as ferramentas de linha de comando do Xcode com Clang.
 
 ```bash
 go mod download
 go run ./cmd/look-news
 ```
 
-O pacote de release para macOS pode ser gerado com `make package-darwin`. Como alternativa, instale a CLI do Fyne e execute:
+O Makefile oferece atalhos para preparar as ferramentas, usar hot reload, testar e empacotar:
 
 ```bash
-go install fyne.io/tools/cmd/fyne@latest
-cd cmd/look-news
-fyne package -release
+make setup               # baixa dependências e instala Air e a CLI do Fyne
+make run                 # executa com hot reload (requer Air)
+make run-once            # executa uma vez, sem hot reload
+make test                # roda os testes
+make test-accessibility  # roda os testes com a tag de acessibilidade
+make verify              # verifica dependências, analisa, testa com race detector e compila
+make package-darwin      # empacota para macOS (requer a CLI do Fyne)
 ```
 
-O bundle `Look News.app` será gerado em `cmd/look-news`.
+Execute `make` para ver todos os comandos disponíveis. As releases oficiais são para macOS, com builds para Apple Silicon e Intel.
