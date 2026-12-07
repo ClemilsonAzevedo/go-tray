@@ -18,7 +18,7 @@ const (
 	articleRowHorizontalPadding  = 10
 	articleRowVerticalPadding    = 8
 	articleFieldLineCount        = 2
-	articleExternalIconSize      = 18
+	articleExternalIconSize      = 14
 	articleExternalIconSpacing   = 4
 	articleHeaderSpacing         = 6
 	articleMetadataDotSize       = 2.5
@@ -160,23 +160,53 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		s.readStatus = canvas.NewText("", systemColorForVariant(articleMetadataSecondaryColorName, s.variant))
 	}
 	s.readStatus.Text = articleReadStateLabel(s.read)
-	s.readStatus.Color = systemColorForVariant(articleMetadataSecondaryColorName, s.variant)
+	statusColor := articleMetadataSecondaryColorName
+	if !s.read {
+		statusColor = theme.ColorNameForeground
+	}
+	s.readStatus.Color = systemColorForVariant(statusColor, s.variant)
 	applyTypography(s.readStatus, typographyMetadata)
-	sourceWidth := max(
+	s.readStatus.TextStyle.Bold = !s.read
+	categoryLabel := strings.Join(s.categoryNames, ", ")
+	availableHeaderWidth := max(
 		float32(1),
-		textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-3*articleHeaderSpacing-articleMetadataDotSize,
+		textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-4*articleHeaderSpacing-articleMetadataDotSize,
 	)
 	sourceLabel := strings.ToUpper(plainText(s.article.Source))
-	if len(s.categoryNames) > 0 {
-		sourceLabel += " · " + strings.Join(s.categoryNames, ", ")
+	sourceSize := typographySize(typographyMetadata)
+	categorySize := sourceSize * 0.86
+	categoryWidth := float32(0)
+	categorySpacing := float32(articleHeaderSpacing)
+	sourceWidth := min(measuredTextWidth(sourceLabel, sourceSize, typographyMetadata.style), availableHeaderWidth)
+	if categoryLabel != "" {
+		categorySpacing = 3
+		categoryWidth = min(measuredTextWidth(categoryLabel, categorySize, typographyMetadata.style), availableHeaderWidth*0.42)
+		categoryWidth = max(float32(1), categoryWidth)
+		sourceWidth = max(float32(1), min(
+			measuredTextWidth(sourceLabel, sourceSize, typographyMetadata.style),
+			availableHeaderWidth-categoryWidth-categorySpacing,
+		))
 	}
 	source := clampedText(
-		sourceLabel,
+		fitTextWithEllipsis(sourceLabel, sourceWidth, sourceSize, typographyMetadata.style),
 		sourceWidth,
-		typographySize(typographyMetadata),
+		sourceSize,
 		systemColorForVariant(articleMetadataSecondaryColorName, s.variant),
 		typographyMetadata.style,
 	)
+	categoryObjects := []fyne.CanvasObject{source}
+	if categoryLabel != "" {
+		categoryObjects = append(categoryObjects,
+			clampedText(
+				fitTextWithEllipsis(categoryLabel, categoryWidth, categorySize, typographyMetadata.style),
+				categoryWidth,
+				categorySize,
+				systemColorForVariant(theme.ColorNameDisabled, s.variant),
+				typographyMetadata.style,
+			),
+		)
+	}
+	sourceAndCategory := container.New(layout.NewCustomPaddedHBoxLayout(categorySpacing), categoryObjects...)
 	if s.indicator == nil {
 		s.indicator = canvas.NewCircle(systemColorForVariant(articleAccentColorName, s.variant))
 	} else {
@@ -193,7 +223,8 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 			s.indicator,
 		),
 	)
-	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), source, dot, updated, s.readStatus)
+	headerObjects := []fyne.CanvasObject{sourceAndCategory, layout.NewSpacer(), updated, dot, s.readStatus}
+	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), headerObjects...)
 
 	titleWidth := max(float32(1), textWidth-articleExternalIconSize-articleExternalIconSpacing)
 	title := clampedText(

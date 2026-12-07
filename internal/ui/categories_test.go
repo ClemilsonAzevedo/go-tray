@@ -76,6 +76,23 @@ func TestFilterArticlesByCategoryUsesSourceURL(t *testing.T) {
 	}
 }
 
+func TestFilterArticlesByCategoryFallsBackToArticleLinkWhenSourceURLIsMissing(t *testing.T) {
+	categories := []newsCategory{{Name: "Go", Sources: []string{"https://go.dev/blog/feed.atom"}}}
+	articles := []news.Article{
+		{Title: "Go release", Link: "https://go.dev/blog/go1.26"},
+		{Title: "Unrelated", Link: "https://example.com/news"},
+		{Title: "Explicitly unrelated", Link: "https://go.dev/blog/other", SourceURL: "https://example.com/feed.xml"},
+	}
+
+	got := filterArticlesByCategory(articles, categories, "Go")
+	if len(got) != 1 || got[0].Title != "Go release" {
+		t.Errorf("articles in Go category without source_url = %#v, want only the Go article", got)
+	}
+	if got, want := categoryNamesForArticle(categories, articles[0]), []string{"Go"}; !slices.Equal(got, want) {
+		t.Errorf("category names for article without source_url = %v, want %v", got, want)
+	}
+}
+
 func TestRemoveSourceFromCategoriesKeepsOtherMemberships(t *testing.T) {
 	categories := []newsCategory{
 		{Name: "Cloud", Sources: []string{"https://aws.example/feed.xml", "https://cloud.example/rss"}},

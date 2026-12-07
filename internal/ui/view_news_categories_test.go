@@ -152,6 +152,33 @@ func TestCategorySelectorScrollsHorizontallyWhenTabsOverflow(t *testing.T) {
 	}
 	chips := container.New(&categorySegmentsLayout{}, segments...)
 	selector, track, scroll := newCategorySelector(chips, theme.VariantLight)
+	selectorContainer, ok := selector.(*fyne.Container)
+	if !ok {
+		t.Fatalf("category selector type = %T, want *fyne.Container", selector)
+	}
+	if _, ok := selectorContainer.Layout.(*categorySelectorLayout); !ok {
+		t.Fatalf("category selector layout = %T, want categorySelectorLayout", selectorContainer.Layout)
+	}
+	if len(selectorContainer.Objects) != 2 {
+		t.Fatalf("category selector layers = %d, want background and themed scroll", len(selectorContainer.Objects))
+	}
+	themeOverride, ok := selectorContainer.Objects[1].(*container.ThemeOverride)
+	if !ok {
+		t.Fatalf("category selector scroll type = %T, want *container.ThemeOverride", selectorContainer.Objects[1])
+	}
+	if themeOverride.Content != scroll {
+		t.Fatalf("theme override content = %T, want category scroll", themeOverride.Content)
+	}
+	for _, sizeName := range []fyne.ThemeSizeName{theme.SizeNameScrollBar, theme.SizeNameScrollBarSmall} {
+		if got := themeOverride.Theme.Size(sizeName); got != 0 {
+			t.Errorf("themed scrollbar size %q = %v, want 0", sizeName, got)
+		}
+	}
+	for _, colorName := range []fyne.ThemeColorName{theme.ColorNameScrollBar, theme.ColorNameScrollBarBackground} {
+		if got := color.NRGBAModel.Convert(themeOverride.Theme.Color(colorName, theme.VariantLight)).(color.NRGBA); got.A != 0 {
+			t.Errorf("themed scrollbar color %q = %v, want transparent", colorName, got)
+		}
+	}
 	window := test.NewTempWindow(t, selector)
 	window.Resize(fyne.NewSize(220, 48))
 	window.Show()

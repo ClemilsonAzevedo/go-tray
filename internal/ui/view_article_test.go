@@ -224,12 +224,12 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 	body := paddedContent.Objects[0].(*fyne.Container)
 	header := body.Objects[0].(*fyne.Container)
 	fields := map[string]*fyne.Container{
-		"source":      header.Objects[0].(*fyne.Container),
+		"source":      header.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container),
 		"title":       body.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	maxWidths := map[string]float32{
-		"source":      textWidth - header.Objects[2].MinSize().Width - header.Objects[3].MinSize().Width - 3*articleHeaderSpacing - articleMetadataDotSize,
+		"source":      textWidth - header.Objects[2].MinSize().Width - header.Objects[4].MinSize().Width - 4*articleHeaderSpacing - articleMetadataDotSize,
 		"title":       textWidth - articleExternalIconSize - articleExternalIconSpacing,
 		"description": textWidth,
 	}
@@ -251,11 +251,15 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 		}
 	}
 	for name, field := range fields {
-		if len(field.Objects) != 2 {
-			t.Errorf("long %s renders %d lines, want 2", name, len(field.Objects))
+		wantLines := 2
+		if name == "source" {
+			wantLines = 1
+		}
+		if len(field.Objects) != wantLines {
+			t.Errorf("long %s renders %d lines, want %d", name, len(field.Objects), wantLines)
 		}
 	}
-	lastSourceLine := fields["source"].Objects[1].(*fyne.Container).Objects[0].(*canvas.Text).Text
+	lastSourceLine := fields["source"].Objects[0].(*fyne.Container).Objects[0].(*canvas.Text).Text
 	if !strings.Contains(lastSourceLine, "…") {
 		t.Errorf("long source should be truncated with an ellipsis, got %q", lastSourceLine)
 	}
@@ -276,7 +280,7 @@ func TestArticleFieldsDoNotReserveBlankLines(t *testing.T) {
 	body := card.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container)
 	header := body.Objects[0].(*fyne.Container)
 	fields := map[string]*fyne.Container{
-		"source":      header.Objects[0].(*fyne.Container),
+		"source":      header.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container),
 		"title":       body.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"description": body.Objects[2].(*fyne.Container),
 	}
@@ -344,6 +348,113 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	}
 }
 
+func TestArticleHeaderSeparatesCategoryAndHighlightsUnreadStatus(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	row := articleRowForVariantWithCategories(
+		news.Article{Source: "Go Blog", Title: "Go release"},
+		nil,
+		theme.VariantLight,
+		[]string{"Go"},
+		nil,
+	)
+	state := articleRowStateFor(row)
+	if state == nil {
+		t.Fatal("article row should expose its layout state")
+	}
+	header := state.body.Objects[0].(*fyne.Container)
+	if len(header.Objects) != 5 {
+		t.Fatalf("article header contains %d objects, want source, category, time, indicator, and read status", len(header.Objects))
+	}
+	sourceCategory := header.Objects[0].(*fyne.Container)
+	if len(sourceCategory.Objects) != 2 {
+		t.Fatalf("source/category group contains %d objects, want source and category without a separator", len(sourceCategory.Objects))
+	}
+	if findCanvasText(sourceCategory.Objects[0], "GO BLOG") == nil {
+		t.Error("article source should remain a separate header label")
+	}
+	source := findCanvasText(sourceCategory.Objects[0], "GO BLOG")
+	if source != nil {
+		textWidth := measuredTextWidth(source.Text, source.TextSize, source.TextStyle)
+		if got := sourceCategory.Objects[0].MinSize().Width; got > textWidth+articleHeaderSpacing {
+			t.Errorf("source label width = %v, want it close to the rendered text width %v", got, textWidth)
+		}
+	}
+	category := findCanvasText(sourceCategory.Objects[1], "Go")
+	if category == nil {
+		t.Error("article category should appear after the source and before publication time")
+	}
+	if findCanvasText(header.Objects[2], "data desconhecida") == nil {
+		t.Error("publication time should follow the category")
+	}
+	if findCanvasCircle(header.Objects[3]) != state.indicator || header.Objects[4] != state.readStatus {
+		t.Error("unread indicator should be adjacent to the read status at the end of the header")
+	}
+	if !state.readStatus.TextStyle.Bold {
+		t.Error("unread status should be bold")
+	}
+	if got, want := color.NRGBAModel.Convert(state.readStatus.Color).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameForeground, theme.VariantLight)).(color.NRGBA); got != want {
+		t.Errorf("unread status color = %v, want slightly emphasized foreground %v", got, want)
+	}
+	if category != nil && source != nil && category.TextSize >= source.TextSize {
+		t.Errorf("category text size = %v, want less prominence than source text size %v", category.TextSize, source.TextSize)
+	}
+
+	state.updateReadState(true)
+	if state.readStatus.TextStyle.Bold {
+		t.Error("read status should return to regular weight")
+	}
+}
+
+func TestArticleHeaderTruncatesLongSourceAndCategoryToFit(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	row := articleRowForVariantWithCategories(
+		news.Article{
+			Source: strings.Repeat("Fonte internacional ", 10),
+			Title:  "Notícia",
+		},
+		nil,
+		theme.VariantLight,
+		[]string{strings.Repeat("Tecnologia e ciência ", 10)},
+		nil,
+	)
+	state := articleRowStateFor(row)
+	if state == nil {
+		t.Fatal("article row should expose its layout state")
+	}
+	header := state.body.Objects[0].(*fyne.Container)
+	sourceCategory := header.Objects[0].(*fyne.Container)
+	source := findCanvasTexts(sourceCategory.Objects[0])
+	category := findCanvasTexts(sourceCategory.Objects[1])
+	if len(source) != 1 || len(category) != 1 {
+		t.Fatalf("source/category text lines = %d/%d, want one truncated line each", len(source), len(category))
+	}
+	if !strings.Contains(source[0].Text, "…") || !strings.Contains(category[0].Text, "…") {
+		t.Errorf("long source/category should be truncated: %q / %q", source[0].Text, category[0].Text)
+	}
+	for _, field := range []struct {
+		name      string
+		text      *canvas.Text
+		allocated float32
+	}{
+		{name: "source", text: source[0], allocated: sourceCategory.Objects[0].MinSize().Width},
+		{name: "category", text: category[0], allocated: sourceCategory.Objects[1].MinSize().Width},
+	} {
+		if width := measuredTextWidth(field.text.Text, field.text.TextSize, field.text.TextStyle); width > field.allocated {
+			t.Errorf("%s text width = %v, exceeds its allocated width %v", field.name, width, field.allocated)
+		}
+	}
+	textWidth := state.width - 2*articleRowHorizontalPadding
+	if got := header.MinSize().Width; got > textWidth {
+		t.Errorf("article header width = %v, want at most row text width %v", got, textWidth)
+	}
+}
+
 func TestArticleRowShowsExternalLinkIndicatorAndKeepsRowClickable(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
@@ -352,6 +463,14 @@ func TestArticleRowShowsExternalLinkIndicatorAndKeepsRowClickable(t *testing.T) 
 	const link = "https://example.com/article"
 	var opened string
 	row := articleRowForVariant(news.Article{Link: link, Title: "Story"}, func(value string) { opened = value }, theme.VariantLight)
+	state := articleRowStateFor(row)
+	if state == nil {
+		t.Fatal("article row should expose its layout state")
+	}
+	titleRow := state.body.Objects[1].(*fyne.Container)
+	if got, want := titleRow.Objects[1].MinSize().Width, float32(14); got != want {
+		t.Errorf("external-link icon width = %v, want reduced width %v", got, want)
+	}
 	icon := findCanvasImage(row)
 	if icon == nil {
 		t.Fatal("article row should show a visual indicator for opening the external link")

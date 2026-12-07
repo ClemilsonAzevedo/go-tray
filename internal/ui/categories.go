@@ -2,8 +2,10 @@ package ui
 
 import (
 	"encoding/json"
+	"net/url"
 	"slices"
 	"strconv"
+	"strings"
 
 	"fyne.io/fyne/v2"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
@@ -58,6 +60,19 @@ func categoryNamesForSource(categories []newsCategory, sourceURL string) []strin
 	return names
 }
 
+func categoryNamesForArticle(categories []newsCategory, article news.Article) []string {
+	names := make([]string, 0, len(categories))
+	for _, category := range categories {
+		for _, sourceURL := range category.Sources {
+			if articleMatchesCategorySource(article, sourceURL) {
+				names = append(names, category.Name)
+				break
+			}
+		}
+	}
+	return names
+}
+
 func categorySummaryForSource(categories []newsCategory, sourceURL string) string {
 	names := categoryNamesForSource(categories, sourceURL)
 	if len(names) == 0 {
@@ -79,13 +94,33 @@ func filterArticlesByCategory(articles []news.Article, categories []newsCategory
 		}
 		filtered := make([]news.Article, 0, len(articles))
 		for _, article := range articles {
-			if slices.Contains(category.Sources, article.SourceURL) {
-				filtered = append(filtered, article)
+			for _, sourceURL := range category.Sources {
+				if articleMatchesCategorySource(article, sourceURL) {
+					filtered = append(filtered, article)
+					break
+				}
 			}
 		}
 		return filtered
 	}
 	return slices.Clone(articles)
+}
+
+func articleMatchesCategorySource(article news.Article, sourceURL string) bool {
+	if article.SourceURL != "" {
+		return article.SourceURL == sourceURL
+	}
+	articleHost := httpURLHostname(article.Link)
+	sourceHost := httpURLHostname(sourceURL)
+	return articleHost != "" && strings.EqualFold(articleHost, sourceHost)
+}
+
+func httpURLHostname(raw string) string {
+	parsed, err := url.Parse(raw)
+	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
+		return ""
+	}
+	return parsed.Hostname()
 }
 
 func removeSourceFromCategories(categories []newsCategory, sourceURL string) []newsCategory {

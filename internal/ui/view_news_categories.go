@@ -60,7 +60,46 @@ func newCategorySelector(chips *fyne.Container, variant fyne.ThemeVariant) (fyne
 	background := canvas.NewRectangle(categorySelectorTrackColor(variant))
 	background.CornerRadius = 12
 	scroll := container.NewHScroll(container.New(layout.NewCustomPaddedLayout(3, 3, 3, 3), chips))
-	return container.NewStack(background, scroll), background, scroll
+	themedScroll := container.NewThemeOverride(scroll, categoryScrollTheme{Theme: theme.Current()})
+	selector := container.New(&categorySelectorLayout{}, background, themedScroll)
+	return selector, background, scroll
+}
+
+type categoryScrollTheme struct {
+	fyne.Theme
+}
+
+func (t categoryScrollTheme) Color(name fyne.ThemeColorName, variant fyne.ThemeVariant) color.Color {
+	if name == theme.ColorNameScrollBar || name == theme.ColorNameScrollBarBackground {
+		return color.Transparent
+	}
+	return t.Theme.Color(name, variant)
+}
+
+func (t categoryScrollTheme) Size(name fyne.ThemeSizeName) float32 {
+	if name == theme.SizeNameScrollBar || name == theme.SizeNameScrollBarSmall {
+		return 0
+	}
+	return t.Theme.Size(name)
+}
+
+type categorySelectorLayout struct{}
+
+func (*categorySelectorLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	var size fyne.Size
+	for _, object := range objects {
+		size = size.Max(object.MinSize())
+	}
+	return size
+}
+
+func (*categorySelectorLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	if len(objects) != 2 {
+		return
+	}
+	background, scroll := objects[0], objects[1]
+	background.Resize(size)
+	scroll.Resize(size)
 }
 
 func categorySelectorTrackColor(variant fyne.ThemeVariant) color.Color {

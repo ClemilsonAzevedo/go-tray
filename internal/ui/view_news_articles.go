@@ -51,7 +51,7 @@ func (v *newsView) showArticlesForVariantWithRefresh(articles []news.Article, va
 			article,
 			v.openArticle,
 			variant,
-			categoryNamesForSource(categories, article.SourceURL),
+			categoryNamesForArticle(categories, article),
 			func(bool) { v.publishTrayState() },
 			v.showCopyFeedback,
 		)
