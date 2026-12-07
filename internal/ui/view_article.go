@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -38,11 +39,23 @@ func articleRowForVariantWithReadState(
 	onReadStateChanged func(bool),
 	onCopied ...func(),
 ) fyne.CanvasObject {
+	return articleRowForVariantWithCategories(article, open, variant, nil, onReadStateChanged, onCopied...)
+}
+
+func articleRowForVariantWithCategories(
+	article news.Article,
+	open func(string),
+	variant fyne.ThemeVariant,
+	categoryNames []string,
+	onReadStateChanged func(bool),
+	onCopied ...func(),
+) fyne.CanvasObject {
 	state := &articleRowState{
-		article: article,
-		variant: variant,
-		body:    container.New(layout.NewCustomPaddedVBoxLayout(4)),
-		read:    articleIsRead(article.Link),
+		article:       article,
+		categoryNames: slices.Clone(categoryNames),
+		variant:       variant,
+		body:          container.New(layout.NewCustomPaddedVBoxLayout(4)),
+		read:          articleIsRead(article.Link),
 	}
 	background := canvas.NewRectangle(color.Transparent)
 	content := container.NewStack(
@@ -67,7 +80,7 @@ func articleRowForVariantWithReadState(
 				open(article.Link)
 			}
 		},
-		articleAccessibilityLabel(article, state.read),
+		articleRowAccessibilityLabel(article, state.read, state.categoryNames),
 	)
 	tappable.onHoverChange = state.setHovered
 	state.onReadStateChanged = func(read bool) {
@@ -113,6 +126,7 @@ func articleTappable(object fyne.CanvasObject) *tappable {
 
 type articleRowState struct {
 	article            news.Article
+	categoryNames      []string
 	variant            fyne.ThemeVariant
 	body               *fyne.Container
 	indicator          *canvas.Circle
@@ -152,8 +166,12 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		float32(1),
 		textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-3*articleHeaderSpacing-articleMetadataDotSize,
 	)
+	sourceLabel := strings.ToUpper(plainText(s.article.Source))
+	if len(s.categoryNames) > 0 {
+		sourceLabel += " · " + strings.Join(s.categoryNames, ", ")
+	}
 	source := clampedText(
-		strings.ToUpper(plainText(s.article.Source)),
+		sourceLabel,
 		sourceWidth,
 		typographySize(typographyMetadata),
 		systemColorForVariant(articleMetadataSecondaryColorName, s.variant),
@@ -282,6 +300,14 @@ func articleAccessibilityLabel(article news.Article, read bool) string {
 	addField("Resumo", article.Summary)
 	parts = append(parts, "Estado: "+strings.ToLower(articleReadStateLabel(read)))
 	return strings.Join(parts, ". ")
+}
+
+func articleRowAccessibilityLabel(article news.Article, read bool, categoryNames []string) string {
+	label := articleAccessibilityLabel(article, read)
+	if len(categoryNames) == 0 {
+		return label
+	}
+	return label + ". Categorias: " + strings.Join(categoryNames, ", ")
 }
 
 func articleReadStateLabel(read bool) string {

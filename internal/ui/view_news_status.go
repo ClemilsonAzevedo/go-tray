@@ -170,6 +170,8 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 			v.showArticles(snapshot.Articles)
 			v.updated.Text = "erro · usando cache"
 		} else {
+			v.sourceArticles = nil
+			v.articlesLoaded = false
 			v.showActionMessage(
 				"Não foi possível carregar as notícias.",
 				theme.ColorNameError,
@@ -187,6 +189,8 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 
 	v.statusIsError = false
 	if len(snapshot.Articles) == 0 {
+		v.sourceArticles = nil
+		v.articlesLoaded = false
 		if len(loadSources(v.app)) == 0 {
 			v.showActionMessage(
 				"Adicione uma fonte RSS para começar.",

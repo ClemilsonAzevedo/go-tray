@@ -22,6 +22,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	v.rows.Objects = nil
 	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
 	sources := loadSources(v.app)
+	categories := loadCategories(v.app.Preferences())
 	v.rows.Add(container.NewVBox(v.addButton, v.addForm))
 	if len(sources) == 0 {
 		v.rows.Add(
@@ -37,6 +38,12 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	for _, source := range sources {
 		label := labelWithTypography(source, fyne.TextAlignLeading, typographyState)
 		label.Truncation = fyne.TextTruncateEllipsis
+		var sourceCategories fyne.CanvasObject
+		if summary := categorySummaryForSource(categories, source); summary != "" {
+			categoryLabel := canvas.NewText(summary, systemColorForVariant(articleMetadataSecondaryColorName, variant))
+			applyTypography(categoryLabel, typographyMetadata)
+			sourceCategories = categoryLabel
+		}
 		removeButton := newToolbarButton(
 			iconForAction(iconDelete, variant),
 			true,
@@ -44,9 +51,14 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 			"Remover fonte",
 		)
 		actions := container.NewHBox(removeButton)
+		trailingObjects := []fyne.CanvasObject{actions}
+		if sourceCategories != nil {
+			trailingObjects = append([]fyne.CanvasObject{sourceCategories}, trailingObjects...)
+		}
+		trailing := container.NewHBox(trailingObjects...)
 		rowContent := container.New(
 			layout.NewCustomPaddedLayout(8, 8, 10, 10),
-			container.NewBorder(nil, nil, nil, actions, label),
+			container.NewBorder(nil, nil, nil, trailing, label),
 		)
 		divider := canvas.NewRectangle(borderColor)
 		divider.SetMinSize(fyne.NewSize(0, 1))
@@ -63,6 +75,11 @@ func (v *sourcesView) removeSource(source string) {
 	}
 	sources = slices.Delete(sources, index, index+1)
 	v.app.Preferences().SetStringList(sourcesKey, sources)
+	categories := removeSourceFromCategories(loadCategories(v.app.Preferences()), source)
+	if err := saveCategories(v.app.Preferences(), categories); err != nil {
+		v.status.SetText("Não foi possível atualizar as categorias da fonte removida.")
+	}
+	v.categoriesChanged()
 	v.rebuildSources()
 	v.notifyChange()
 }
@@ -94,6 +111,10 @@ func (v *sourcesView) resetTransientState() {
 	v.setStatus("")
 	v.addForm.Refresh()
 	v.addButton.Refresh()
+	v.categoryEditor = nil
+	if v.categoryNavigator != nil && v.categoryRoot != nil {
+		v.categoryNavigator.reset(v.categoryRoot)
+	}
 }
 
 func (v *sourcesView) addSource() {

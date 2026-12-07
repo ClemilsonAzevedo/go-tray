@@ -9,6 +9,7 @@ type Article struct {
 	Link      string    `json:"link"`
 	Published string    `json:"published"`
 	Source    string    `json:"source"`
+	SourceURL string    `json:"source_url,omitempty"`
 	Summary   string    `json:"summary"`
 	Terms     []string  `json:"terms"`
 	Title     string    `json:"title"`

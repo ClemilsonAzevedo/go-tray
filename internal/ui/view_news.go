@@ -15,48 +15,53 @@ import (
 )
 
 type newsView struct {
-	app                     fyne.App
-	client                  news.Service
-	content                 *fyne.Container
-	list                    *fyne.Container
-	title                   *canvas.Text
-	brandIcon               *widget.Icon
-	count                   *canvas.Text
-	footerDot               *canvas.Text
-	updated                 *canvas.Text
-	infoButton              *toolbarButton
-	settingsButton          *toolbarButton
-	settingsView            *sourcesView
-	separators              []*canvas.Rectangle
-	refreshButton           *toolbarButton
-	refreshAction           func()
-	openSettings            func()
-	navigator               *pageNavigator
-	rendered                []news.Article
-	renderedIsError         bool
-	message                 string
-	stateActionLabel        string
-	stateActionIcon         iconAction
-	stateAction             func()
-	stateActionCompact      bool
-	lastUpdated             time.Time
-	lastAttempt             time.Time
-	messageColorName        fyne.ThemeColorName
-	messageAlignment        fyne.TextAlign
-	refreshID               uint64
-	entryAnimation          *fyne.Animation
-	articleRows             []*tappable
-	articleStates           []*articleRowState
-	hoveredArticle          *tappable
-	copyFeedbackTimer       *time.Timer
-	copyFeedbackID          uint64
-	copyPreviousText        string
-	copyPreviousColor       color.Color
-	loading                 bool
-	backgroundRevalidations map[string]int
-	onTrayStateChanged      func(TrayState)
-	statusIsError           bool
-	motionReduced           func() bool
+	app                        fyne.App
+	client                     news.Service
+	content                    *fyne.Container
+	list                       *fyne.Container
+	categoryChips              *fyne.Container
+	categorySelectorBackground *canvas.Rectangle
+	title                      *canvas.Text
+	brandIcon                  *widget.Icon
+	count                      *canvas.Text
+	footerDot                  *canvas.Text
+	updated                    *canvas.Text
+	infoButton                 *toolbarButton
+	settingsButton             *toolbarButton
+	settingsView               *sourcesView
+	separators                 []*canvas.Rectangle
+	refreshButton              *toolbarButton
+	refreshAction              func()
+	openSettings               func()
+	navigator                  *pageNavigator
+	rendered                   []news.Article
+	sourceArticles             []news.Article
+	selectedCategory           string
+	articlesLoaded             bool
+	renderedIsError            bool
+	message                    string
+	stateActionLabel           string
+	stateActionIcon            iconAction
+	stateAction                func()
+	stateActionCompact         bool
+	lastUpdated                time.Time
+	lastAttempt                time.Time
+	messageColorName           fyne.ThemeColorName
+	messageAlignment           fyne.TextAlign
+	refreshID                  uint64
+	entryAnimation             *fyne.Animation
+	articleRows                []*tappable
+	articleStates              []*articleRowState
+	hoveredArticle             *tappable
+	copyFeedbackTimer          *time.Timer
+	copyFeedbackID             uint64
+	copyPreviousText           string
+	copyPreviousColor          color.Color
+	loading                    bool
+	backgroundRevalidations    map[string]int
+	onTrayStateChanged         func(TrayState)
+	statusIsError              bool
+	motionReduced              func() bool
 }
 
 const (
@@ -70,6 +75,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		app:                     a,
 		client:                  client,
 		list:                    container.New(layout.NewCustomPaddedVBoxLayout(0)),
+		categoryChips:           container.NewHBox(),
 		count:                   metadataText("0 artigos", typographyMetadata, articleMetadataSecondaryColorName),
 		updated:                 metadataText("", typographyMetadata, statusMetadataColorName),
 		onTrayStateChanged:      onTrayStateChanged,
@@ -105,6 +111,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 			return
 		}
 		view.settingsView.rebuildSources()
+		view.settingsView.rebuildCategories()
 		navigator.navigate(settingsContent, true)
 	}
 	view.openSettings = openSettings
@@ -128,9 +135,18 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		view.refreshButton,
 		view.settingsButton,
 	)
-	header := container.New(
+	mainHeader := container.New(
 		layout.NewCustomPaddedLayout(8, 8, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(0), brand, layout.NewSpacer(), actions),
+	)
+	view.rebuildCategoryChips()
+	view.categorySelectorBackground = canvas.NewRectangle(systemColorForVariant(theme.ColorNameInputBackground, variant))
+	view.categorySelectorBackground.CornerRadius = 12
+	categoryScroll := container.NewHScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 4, 4), view.categoryChips))
+	categorySelector := container.NewStack(view.categorySelectorBackground, categoryScroll)
+	header := container.NewVBox(
+		mainHeader,
+		container.New(layout.NewCustomPaddedLayout(0, 8, 14, 14), categorySelector),
 	)
 
 	view.footerDot = metadataText("·", typographyMetadata, statusMetadataColorName)
@@ -168,6 +184,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 	)
 	view.settingsView = newSourcesView(a, client, view.refresh)
 	view.settingsView.onTextSizeChanged = view.refreshTypography
+	view.settingsView.onCategoriesChanged = view.refreshCategoryFilters
 	settingsContent = view.settingsView.content(func() { navigator.navigate(view.content, false) }, a.Quit)
 	navigator = newPageNavigator(view.content)
 	view.navigator = navigator
@@ -240,6 +257,11 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	}
 	v.updated.Color = systemColorForVariant(updatedColorName, variant)
 	v.updated.Refresh()
+	if v.categorySelectorBackground != nil {
+		v.categorySelectorBackground.FillColor = systemColorForVariant(theme.ColorNameInputBackground, variant)
+		v.categorySelectorBackground.Refresh()
+	}
+	v.rebuildCategoryChipsForVariant(variant)
 	if v.settingsButton != nil {
 		v.settingsButton.Refresh()
 	}

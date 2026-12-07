@@ -23,11 +23,18 @@ type sourcesView struct {
 	app                  fyne.App
 	client               news.Service
 	onChange             func()
+	onCategoriesChanged  func()
 	onTextSizeChanged    func()
 	rows                 *fyne.Container
+	categoryRows         *fyne.Container
 	title                *canvas.Text
 	heading              *canvas.Text
 	accessibilityHeading *canvas.Text
+	categoryHeading      *canvas.Text
+	categoryAddButton    *settingsAction
+	categoryRoot         fyne.CanvasObject
+	categoryNavigator    *pageNavigator
+	categoryEditor       *categoryEditorView
 	footerDivider        *canvas.Rectangle
 	exitButton           *settingsAction
 	entry                *widget.Entry
@@ -113,6 +120,7 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 		client:         client,
 		onChange:       onChange,
 		rows:           container.NewVBox(),
+		categoryRows:   container.NewVBox(),
 		entry:          widget.NewEntry(),
 		status:         labelWithTypography("", fyne.TextAlignLeading, typographyState),
 		textSizeStatus: labelWithTypography("", fyne.TextAlignLeading, typographyMetadata),
@@ -167,6 +175,11 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 		systemColorForVariant(articleMetadataSecondaryColorName, variant),
 	)
 	applyTypography(v.accessibilityHeading, typographyMetadata)
+	v.categoryHeading = canvas.NewText("CATEGORIAS", systemColorForVariant(articleMetadataSecondaryColorName, variant))
+	applyTypography(v.categoryHeading, typographyMetadata)
+	v.categoryAddButton = newSettingsAction("Nova categoria...", iconForAction(iconAddFeed, variant), theme.ColorNameForeground, func() {
+		v.openCategoryEditor(newsCategory{}, true)
+	})
 
 	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, onBack, "Voltar às notícias")
 	header := container.New(
@@ -175,12 +188,13 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	)
 
 	sourcesSection := container.New(layout.NewCustomPaddedVBoxLayout(8), v.heading, v.rows)
+	categoriesSection := container.New(layout.NewCustomPaddedVBoxLayout(8), v.categoryHeading, v.categoryRows)
 	textSection := container.New(
 		layout.NewCustomPaddedVBoxLayout(8),
 		v.accessibilityHeading,
 		container.NewBorder(nil, nil, nil, v.textSizeButton, v.textSizeStatus),
 	)
-	section := container.New(layout.NewCustomPaddedVBoxLayout(16), textSection, sourcesSection)
+	section := container.New(layout.NewCustomPaddedVBoxLayout(16), textSection, categoriesSection, sourcesSection)
 	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 6, 6), section))
 
 	v.exitButton = newSettingsAction("Sair do Look News", nil, theme.ColorNameError, onQuit)
@@ -193,7 +207,10 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	)
 
 	v.rebuildSources()
-	return container.NewBorder(header, footer, nil, nil, body)
+	v.rebuildCategoriesForVariant(variant)
+	v.categoryRoot = container.NewBorder(header, footer, nil, nil, body)
+	v.categoryNavigator = newPageNavigator(v.categoryRoot)
+	return v.categoryNavigator.content
 }
 
 func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
@@ -209,6 +226,10 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 		v.accessibilityHeading.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
 		v.accessibilityHeading.Refresh()
 	}
+	if v.categoryHeading != nil {
+		v.categoryHeading.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
+		v.categoryHeading.Refresh()
+	}
 	if v.footerDivider != nil {
 		v.footerDivider.FillColor = systemColorForVariant(theme.ColorNameSeparator, variant)
 		v.footerDivider.Refresh()
@@ -219,6 +240,10 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 	}
 	if v.addButton != nil {
 		v.addButton.setIcon(iconForAction(iconAddFeed, variant))
+	}
+	if v.categoryAddButton != nil {
+		v.categoryAddButton.setIcon(iconForAction(iconAddFeed, variant))
+		v.categoryAddButton.refreshTheme(variant)
 	}
 	if v.exitButton != nil {
 		v.exitButton.refreshTheme(variant)
@@ -241,6 +266,10 @@ func (v *sourcesView) refreshTheme(variant fyne.ThemeVariant) {
 	v.submitButton.Refresh()
 	v.cancelButton.Refresh()
 	v.rebuildSourcesForVariant(variant)
+	v.rebuildCategoriesForVariant(variant)
+	if v.categoryEditor != nil && v.categoryNavigator != nil {
+		v.categoryNavigator.reset(v.categoryEditor.content(variant))
+	}
 }
 
 func (v *sourcesView) updateTextSizeControls(enabled bool) {
@@ -276,7 +305,7 @@ func (v *sourcesView) refreshTypography() {
 		applyTypography(v.title, typographyScreenTitle)
 		v.title.Refresh()
 	}
-	for _, text := range []*canvas.Text{v.heading, v.accessibilityHeading} {
+	for _, text := range []*canvas.Text{v.heading, v.accessibilityHeading, v.categoryHeading} {
 		if text != nil {
 			applyTypography(text, typographyMetadata)
 			text.Refresh()
@@ -297,7 +326,15 @@ func (v *sourcesView) refreshTypography() {
 	if v.textSizeStatus != nil {
 		v.textSizeStatus.Refresh()
 	}
+	if v.categoryAddButton != nil {
+		applyTypography(v.categoryAddButton.label, typographyState)
+		v.categoryAddButton.label.Refresh()
+	}
 	v.rebuildSources()
+	v.rebuildCategories()
+	if v.categoryEditor != nil && v.categoryNavigator != nil {
+		v.categoryNavigator.reset(v.categoryEditor.content(v.app.Settings().ThemeVariant()))
+	}
 }
 
 func largerTextEnabled(app fyne.App) bool {
