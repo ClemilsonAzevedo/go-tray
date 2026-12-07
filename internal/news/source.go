@@ -20,11 +20,11 @@ var feedRootPattern = regexp.MustCompile(`(?i)<(?:rss[\s>]|feed[\s>]|rdf:rdf[\s>
 func NormalizeSourceURL(raw string) (string, error) {
 	value := strings.Trim(strings.TrimSpace(raw), `<>'"`)
 	if value == "" {
-		return "", errors.New("Digite uma URL.")
+		return "", errors.New("digite uma URL")
 	}
 
 	if strings.ContainsAny(value, " \t\r\n") {
-		return "", errors.New("A URL não pode ter espaços.")
+		return "", errors.New("a URL não pode ter espaços")
 	}
 
 	if !strings.Contains(value, "://") {
@@ -33,11 +33,11 @@ func NormalizeSourceURL(raw string) (string, error) {
 
 	parsed, err := url.ParseRequestURI(value)
 	if err != nil {
-		return "", errors.New("URL inválida.")
+		return "", errors.New("URL inválida")
 	}
 
 	if (parsed.Scheme != "http" && parsed.Scheme != "https") || parsed.Hostname() == "" || parsed.User != nil {
-		return "", errors.New("Só são aceitas URLs http:// ou https://.")
+		return "", errors.New("só são aceitas URLs http:// ou https://")
 	}
 
 	if parsed.Path == "" {
@@ -68,7 +68,7 @@ func validateRSSFeed(ctx context.Context, client *http.Client, source string) er
 	defer resp.Body.Close()
 
 	if resp.StatusCode < http.StatusOK || resp.StatusCode >= http.StatusMultipleChoices {
-		return fmt.Errorf("A URL respondeu %d.", resp.StatusCode)
+		return fmt.Errorf("a URL respondeu %d", resp.StatusCode)
 	}
 
 	body, err := io.ReadAll(io.LimitReader(resp.Body, 2_000))
@@ -82,7 +82,7 @@ func validateRSSFeed(ctx context.Context, client *http.Client, source string) er
 		!strings.Contains(contentType, "atom") &&
 		!feedRootPattern.Match(body) {
 
-		return errors.New("Essa URL não parece ser um feed RSS/Atom.")
+		return errors.New("essa URL não parece ser um feed RSS/Atom")
 	}
 
 	return nil

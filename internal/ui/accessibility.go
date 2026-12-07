@@ -10,7 +10,7 @@ type namedIconButton struct {
 	label string
 }
 
-func newNamedIconButton(label string, icon fyne.Resource, onTap func()) *namedIconButton {
+func _(label string, icon fyne.Resource, onTap func()) *namedIconButton {
 	return &namedIconButton{
 		Button: newActionButton("", icon, onTap),
 		label:  label,
