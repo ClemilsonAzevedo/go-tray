@@ -32,7 +32,7 @@ jobs:
         with:
           ref: ${{ inputs.release_tag || github.ref }}
 
-      - name: Validate release tag
+      - name: Validate release tag and app version
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
         run: |
@@ -40,6 +40,22 @@ jobs:
             echo "Invalid release tag: $RELEASE_TAG" >&2
             exit 1
           fi
+
+          # Tags use zero-padded dates; Fyne versions use unpadded SemVer numbers.
+          tag_date="${RELEASE_TAG#v}"
+          IFS='.' read -r year month day <<< "$tag_date"
+          expected_version="${year}.$((10#$month)).$((10#$day))"
+          app_versions=(
+            "$(sed -nE 's/^Version = "([^"]+)"$/\1/p' FyneApp.toml)"
+            "$(sed -nE 's/^Version = "([^"]+)"$/\1/p' cmd/look-news/FyneApp.toml)"
+            "$(sed -nE 's/^[[:space:]]*appVersion[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' internal/ui/window_helpers.go)"
+          )
+          for app_version in "${app_versions[@]}"; do
+            if [[ "$app_version" != "$expected_version" ]]; then
+              echo "Tag $RELEASE_TAG expects app version $expected_version, found ${app_version:-missing}" >&2
+              exit 1
+            fi
+          done
 
       - name: Set up Go
         uses: actions/setup-go@v5

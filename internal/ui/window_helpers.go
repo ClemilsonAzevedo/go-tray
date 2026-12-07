@@ -7,7 +7,7 @@ import (
 
 const (
 	appName    = "look news"
-	appVersion = "2026.12.2"
+	appVersion = "2026.12.6"
 	sourcesKey = "sources"
 )
 
