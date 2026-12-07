@@ -157,3 +157,58 @@ func articleCount(count int) string {
 	}
 	return fmt.Sprintf("%d artigo%s", count, plural)
 }
+
+func (v *newsView) render(snapshot articleSnapshot, err error) {
+	defer v.publishTrayState()
+	v.cancelCopyFeedback()
+	v.count.Text = articleCount(snapshot.Total)
+	v.count.Refresh()
+	if err != nil {
+		v.statusIsError = true
+		v.lastUpdated = snapshot.Updated
+		if len(snapshot.Articles) > 0 {
+			v.showArticles(snapshot.Articles)
+			v.updated.Text = "erro · usando cache"
+		} else {
+			v.showActionMessage(
+				"Não foi possível carregar as notícias.",
+				theme.ColorNameError,
+				"Tentar novamente",
+				iconRefresh,
+				v.refreshAction,
+				false,
+			)
+			v.updated.Text = "erro ao atualizar"
+		}
+		v.updated.Color = systemColor(theme.ColorNameError)
+		v.updated.Refresh()
+		return
+	}
+
+	v.statusIsError = false
+	if len(snapshot.Articles) == 0 {
+		if len(loadSources(v.app)) == 0 {
+			v.showActionMessage(
+				"Adicione uma fonte RSS para começar.",
+				theme.ColorNameDisabled,
+				"Gerenciar fontes",
+				iconSettings,
+				v.openSettings,
+				false,
+			)
+		} else {
+			v.showActionMessage(
+				"Nenhum artigo por aqui ainda.",
+				theme.ColorNameDisabled,
+				"Atualizar notícias",
+				iconRefresh,
+				v.refreshAction,
+				true,
+			)
+		}
+	} else {
+		v.showArticles(snapshot.Articles)
+	}
+	v.lastUpdated = snapshot.Updated
+	v.updateUpdatedLabel()
+}
