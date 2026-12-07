@@ -356,6 +356,12 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			if button == nil {
 				t.Fatalf("state should offer the %q action", test.action)
 			}
+			if got := button.AccessibilityLabel(); got != test.action {
+				t.Errorf("accessible action label = %q, want %q", got, test.action)
+			}
+			if got, want := button.AccessibilityRole(), fyne.AccessibleRoleButton; got != want {
+				t.Errorf("accessible action role = %q, want %q", got, want)
+			}
 			if button.OnTapped == nil {
 				t.Fatalf("state action %q has no callback", test.action)
 			}
@@ -403,8 +409,8 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 	}
 }
 
-func findNewsActionButton(object fyne.CanvasObject, label string) *widget.Button {
-	if button, ok := object.(*widget.Button); ok && button.Text == label {
+func findNewsActionButton(object fyne.CanvasObject, label string) *accessibleActionButton {
+	if button, ok := object.(*accessibleActionButton); ok && button.Text == label {
 		return button
 	}
 	if current, ok := object.(*fyne.Container); ok {

@@ -54,7 +54,7 @@ func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeC
 		if !v.stateActionCompact {
 			icon = iconForAction(v.stateActionIcon, currentThemeVariant())
 		}
-		button := newActionButton(
+		button := newAccessibleActionButton(
 			v.stateActionLabel,
 			icon,
 			v.stateAction,
@@ -75,7 +75,7 @@ func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject
 	)
 	objects := []fyne.CanvasObject{message}
 	if retry != nil {
-		button := newActionButton("Tentar novamente", iconForAction(iconRefresh, variant), retry)
+		button := newAccessibleActionButton("Tentar novamente", iconForAction(iconRefresh, variant), retry)
 		objects = append(objects, container.NewCenter(button))
 	}
 	return container.New(layout.NewCustomPaddedVBoxLayout(8), objects...)

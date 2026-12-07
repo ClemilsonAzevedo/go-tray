@@ -5,14 +5,14 @@ import (
 	"fyne.io/fyne/v2/widget"
 )
 
-type namedIconButton struct {
+type accessibleActionButton struct {
 	*widget.Button
 	label string
 }
 
-func _(label string, icon fyne.Resource, onTap func()) *namedIconButton {
-	return &namedIconButton{
-		Button: newActionButton("", icon, onTap),
+func newAccessibleActionButton(label string, icon fyne.Resource, onTap func()) *accessibleActionButton {
+	return &accessibleActionButton{
+		Button: newActionButton(label, icon, onTap),
 		label:  label,
 	}
 }
@@ -23,6 +23,8 @@ func newActionButton(label string, icon fyne.Resource, onTap func()) *widget.But
 	return button
 }
 
-func (b *namedIconButton) AccessibilityLabel() string { return b.label }
+func (b *accessibleActionButton) AccessibilityLabel() string { return b.label }
 
-func (b *namedIconButton) AccessibilityRole() fyne.AccessibleRole { return fyne.AccessibleRoleButton }
+func (b *accessibleActionButton) AccessibilityRole() fyne.AccessibleRole {
+	return fyne.AccessibleRoleButton
+}
