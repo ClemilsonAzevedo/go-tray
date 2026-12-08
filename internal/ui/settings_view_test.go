@@ -322,7 +322,7 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	if !ok || len(rows.Objects) != 5 {
 		t.Fatalf("source card rows = %#v, want two rows, dividers, and the add action", group.Objects[1])
 	}
-	for i, index := range []int{1, 3} {
+	for i, index := range []int{0, 2} {
 		divider, ok := rows.Objects[index].(*canvas.Rectangle)
 		if !ok {
 			t.Fatalf("source divider %d = %#v, want a themed canvas rectangle", i, rows.Objects[index])
@@ -339,13 +339,16 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	if firstSource == nil || addFeed == nil {
 		t.Fatal("source group should contain an accessible source row and add action")
 	}
-	if got, want := rows.Objects[0].MinSize().Height, float32(40); got != want {
+	if got, want := view.addButton.label.Text, "Adicionar feed"; got != want {
+		t.Errorf("add-feed action label = %q, want %q without an ellipsis", got, want)
+	}
+	if got, want := rows.Objects[1].MinSize().Height, float32(40); got != want {
 		t.Errorf("source row height = %v, want %v points", got, want)
 	}
 	if sourcePosition, sourceFound := canvasObjectPosition(view.rows, firstSource); !sourceFound {
 		t.Fatal("source row is missing from its group")
-	} else if addPosition, addFound := canvasObjectPosition(view.rows, addFeed); !addFound || addPosition >= sourcePosition {
-		t.Errorf("add-feed action position = %d (found=%v), source row position = %d; want add action before rows", addPosition, addFound, sourcePosition)
+	} else if addPosition, addFound := canvasObjectPosition(view.rows, addFeed); !addFound || addPosition <= sourcePosition {
+		t.Errorf("add-feed action position = %d (found=%v), source row position = %d; want add action after rows", addPosition, addFound, sourcePosition)
 	}
 	view.rows.Resize(fyne.NewSize(342, view.rows.MinSize().Height))
 	sourceLabel := findSettingsText(view.rows, "one.example")
@@ -367,7 +370,7 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	if categoryLabel == nil {
 		t.Fatal("source group should show the source's category summary")
 	}
-	sourceRow := rows.Objects[2]
+	sourceRow := rows.Objects[1]
 	categoryPosition, categoryFound := settingsObjectPosition(view.rows, categoryLabel)
 	rowPosition, rowFound := settingsObjectPosition(view.rows, sourceRow)
 	if !categoryFound || !rowFound {
@@ -398,6 +401,22 @@ func settingsObjectPosition(root, target fyne.CanvasObject) (fyne.Position, bool
 		}
 	}
 	return fyne.Position{}, false
+}
+
+func settingsObjectParent(root, target fyne.CanvasObject) (fyne.CanvasObject, bool) {
+	container, ok := root.(*fyne.Container)
+	if !ok {
+		return nil, false
+	}
+	for _, child := range container.Objects {
+		if child == target {
+			return container, true
+		}
+		if parent, found := settingsObjectParent(child, target); found {
+			return parent, true
+		}
+	}
+	return nil, false
 }
 
 func settingsLabelParent(root, target fyne.CanvasObject) *fyne.Container {

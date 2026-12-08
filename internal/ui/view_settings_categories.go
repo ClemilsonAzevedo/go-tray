@@ -172,7 +172,7 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	if v.isNew {
 		actions = container.NewStack(v.saveButton)
 	} else {
-		v.deleteButton = newSettingsActionWithTrailing("Excluir", "", nil, theme.ColorNameForeground, true, v.delete)
+		v.deleteButton = newSettingsActionWithTrailing("Excluir", "", nil, theme.ColorNameError, true, v.delete)
 		actions = container.NewGridWithColumns(2, v.deleteButton, v.saveButton)
 	}
 	footer := container.New(

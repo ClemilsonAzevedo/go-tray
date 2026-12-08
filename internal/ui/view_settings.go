@@ -118,6 +118,10 @@ func newSettingsAction(label string, icon fyne.Resource, labelColor fyne.ThemeCo
 }
 
 func newSettingsActionWithTrailing(label, trailing string, icon fyne.Resource, labelColor fyne.ThemeColorName, hasSurface bool, onTap func()) *settingsAction {
+	return newSettingsActionWithTrailingAlignment(label, trailing, icon, labelColor, hasSurface, false, onTap)
+}
+
+func newSettingsActionWithTrailingAlignment(label, trailing string, icon fyne.Resource, labelColor fyne.ThemeColorName, hasSurface, alignLeading bool, onTap func()) *settingsAction {
 	background := canvas.NewRectangle(color.Transparent)
 	background.CornerRadius = 8
 	verticalPadding := settingsActionVerticalPadding
@@ -132,31 +136,45 @@ func newSettingsActionWithTrailing(label, trailing string, icon fyne.Resource, l
 	if textHeight+2*verticalPadding > settingsListRowHeight {
 		verticalPadding = max(float32(0), (settingsListRowHeight-textHeight)/2)
 	}
-	objects := make([]fyne.CanvasObject, 0, 4)
+	centeredObjects := make([]fyne.CanvasObject, 0, 2)
 	action := &settingsAction{label: text, labelColor: labelColor, background: background, hasSurface: hasSurface}
 	if icon != nil {
 		action.icon = canvas.NewImageFromResource(icon)
 		action.icon.FillMode = canvas.ImageFillContain
-		objects = append(
-			objects,
+		centeredObjects = append(
+			centeredObjects,
 			container.NewGridWrap(fyne.NewSize(settingsActionIconSize, settingsActionIconSize), action.icon),
 		)
 	}
-	objects = append(objects, text, layout.NewSpacer())
+	centeredObjects = append(centeredObjects, text)
 	if trailing != "" {
 		action.accessory = canvas.NewText(trailing, systemColor(theme.ColorNameDisabled))
 		applyTypography(action.accessory, typographySettingsMetadata)
-		objects = append(objects, action.accessory)
 	}
-	row := container.New(layout.NewCustomPaddedHBoxLayout(10), objects...)
-	row = container.New(
-		layout.NewCustomPaddedLayout(
-			verticalPadding,
-			verticalPadding,
-			settingsActionHorizontalPadding,
-			settingsActionHorizontalPadding,
-		), row,
-	)
+	centeredContent := container.New(layout.NewCustomPaddedHBoxLayout(10), centeredObjects...)
+	var row fyne.CanvasObject
+	if alignLeading {
+		rowContent := container.NewBorder(nil, nil, centeredContent, action.accessory)
+		row = container.New(
+			layout.NewCustomPaddedLayout(verticalPadding, verticalPadding, settingsActionHorizontalPadding, settingsActionHorizontalPadding),
+			rowContent,
+		)
+	} else {
+		rowObjects := []fyne.CanvasObject{layout.NewSpacer()}
+		if action.accessory != nil {
+			rowObjects = append(rowObjects, action.accessory)
+		}
+		trailingRow := container.New(layout.NewCustomPaddedHBoxLayout(10), rowObjects...)
+		trailingRow = container.New(
+			layout.NewCustomPaddedLayout(
+				verticalPadding,
+				verticalPadding,
+				settingsActionHorizontalPadding,
+				settingsActionHorizontalPadding,
+			), trailingRow,
+		)
+		row = container.NewStack(trailingRow, container.NewCenter(centeredContent))
+	}
 	content := container.NewStack(background, settingsFixedHeightRow(row, settingsListRowHeight))
 	action.tappable = newTappable(content, background, onTap, label)
 	action.setHoverColor(func() color.Color { return settingsHoverColor(currentThemeVariant()) })
@@ -210,7 +228,7 @@ func newSourcesView(app fyne.App, client news.Service, onChange func()) *sources
 	view.entry.SetPlaceHolder("https://site.com/feed.xml")
 	view.status.Hide()
 	view.addButton = newSettingsAction(
-		"Adicionar feed…",
+		"Adicionar feed",
 		iconForAction(iconAddFeed, variant),
 		theme.ColorNameForeground,
 		view.showAddForm,
@@ -258,7 +276,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	applyTypography(v.accessibilityHeading, typographySettingsHeading)
 	v.categoryHeading = canvas.NewText("Categorias", systemColorForVariant(articleMetadataSecondaryColorName, variant))
 	applyTypography(v.categoryHeading, typographySettingsHeading)
-	v.categoryAddButton = newSettingsAction("Nova categoria…", iconForAction(iconAddFeed, variant), theme.ColorNameForeground, func() {
+	v.categoryAddButton = newSettingsAction("Nova categoria", iconForAction(iconAddFeed, variant), theme.ColorNameForeground, func() {
 		v.openCategoryEditor(newsCategory{}, true)
 	})
 	v.textSizeSelector = newSettingsTextSizeSelector(v.app, textSizePreferenceValue(v.app), v.setTextSize)
@@ -291,8 +309,8 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	)
 	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(14, 4, 0, 0), section))
 
-	v.exitButton = newSettingsActionWithTrailing(
-		"Sair do Look News", settingsQuitShortcut(), nil, theme.ColorNameForeground, true, onQuit,
+	v.exitButton = newSettingsActionWithTrailingAlignment(
+		"Sair do Look News", settingsQuitShortcut(), nil, theme.ColorNameForeground, true, true, onQuit,
 	)
 	footer := container.New(layout.NewCustomPaddedLayout(0, 18, 18, 18), v.exitButton)
 

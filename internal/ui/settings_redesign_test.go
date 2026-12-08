@@ -98,16 +98,22 @@ func TestSettingsAddActionMatchesReferenceIconSpacing(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	view.content(func() {}, func() {})
-	content := view.categoryAddButton.content.(*fyne.Container)
-	fixedRow := content.Objects[1].(*fyne.Container)
-	paddedRow := fixedRow.Objects[0].(*fyne.Container)
-	row := paddedRow.Objects[0].(*fyne.Container)
-	row.Resize(row.MinSize())
-	icon := row.Objects[0]
-	if got, want := icon.MinSize().Width, float32(20); got != want {
+	action := view.categoryAddButton
+	content := action.tappable.content
+	content.Resize(fyne.NewSize(342, settingsListRowHeight))
+	iconCell, iconFound := settingsObjectParent(content, action.icon)
+	if !iconFound {
+		t.Fatal("add-action icon should be inside a fixed-size cell")
+	}
+	if got, want := iconCell.MinSize().Width, float32(20); got != want {
 		t.Errorf("add-action icon width = %v, want %v", got, want)
 	}
-	if got, want := view.categoryAddButton.label.Position().X-icon.Position().X-icon.Size().Width, float32(10); got != want {
+	iconPosition, _ := settingsObjectPosition(content, iconCell)
+	labelPosition, labelFound := settingsObjectPosition(content, action.label)
+	if !labelFound {
+		t.Fatal("add-action icon and label should have layout positions")
+	}
+	if got, want := labelPosition.X-iconPosition.X-iconCell.Size().Width, float32(10); got != want {
 		t.Errorf("add-action icon-to-label gap = %v, want %v", got, want)
 	}
 }
@@ -489,7 +495,7 @@ func TestSettingsSourceListAndCategoryListUseGroupedCards(t *testing.T) {
 			}
 		}
 	}
-	if findAccessibleSettingsObject(view.categoryRows, "Nova categoria…") == nil {
+	if findAccessibleSettingsObject(view.categoryRows, "Nova categoria") == nil {
 		t.Error("category group should contain its add-category action")
 	}
 	if findAccessibleSettingsObject(view.rows, "Adicionar feed") == nil {

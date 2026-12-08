@@ -20,7 +20,7 @@ func TestSettingsIconButtonsHaveLocalizedAccessibleNames(t *testing.T) {
 		name   string
 	}{
 		{view.addButton, "Adicionar feed"},
-		{view.categoryAddButton, "Nova categoria…"},
+		{view.categoryAddButton, "Nova categoria"},
 		{view.submitButton, "Adicionar fonte"},
 		{view.cancelButton, "Cancelar adição de fonte"},
 		{view.backButton, "Voltar às notícias"},

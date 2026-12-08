@@ -48,7 +48,6 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	rows := container.New(layout.NewCustomPaddedVBoxLayout(0))
 	sources := loadSources(v.app)
 	categories := loadCategories(v.app.Preferences())
-	rows.Add(container.NewStack(settingsListRow(v.addButton), v.addForm))
 	if len(sources) == 0 {
 		rows.Add(categoryDivider(variant))
 		rows.Add(
@@ -101,6 +100,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 		rows.Add(categoryDivider(variant))
 		rows.Add(settingsListRow(rowContent))
 	}
+	rows.Add(container.NewStack(settingsListRow(v.addButton), v.addForm))
 	v.rows.Objects = []fyne.CanvasObject{categoryCard(rows, variant)}
 	v.rows.Refresh()
 }

@@ -42,7 +42,7 @@ func TestCategoryEditorSavesSelectedSources(t *testing.T) {
 	}
 }
 
-func TestCategoryEditorActionsMatchExitButtonStyle(t *testing.T) {
+func TestCategoryEditorDeleteActionUsesAppErrorColor(t *testing.T) {
 	app := test.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -61,22 +61,28 @@ func TestCategoryEditorActionsMatchExitButtonStyle(t *testing.T) {
 	settings := newSourcesView(app, nil, nil)
 	settings.content(func() {}, func() {})
 
-	for name, object := range map[string]fyne.CanvasObject{
-		"delete": editor.deleteButton,
-		"save":   editor.saveButton,
+	for _, tc := range []struct {
+		name       string
+		action     *settingsAction
+		labelColor fyne.ThemeColorName
+	}{
+		{name: "delete", action: editor.deleteButton, labelColor: theme.ColorNameError},
+		{name: "save", action: editor.saveButton, labelColor: theme.ColorNameForeground},
 	} {
-		action, ok := object.(*settingsAction)
-		if !ok {
-			t.Fatalf("%s action type = %T, want the same neutral settings action as exit", name, object)
+		if tc.action.labelColor != tc.labelColor {
+			t.Errorf("%s label color = %q, want %q", tc.name, tc.action.labelColor, tc.labelColor)
 		}
-		if action.labelColor != theme.ColorNameForeground || !action.hasSurface {
-			t.Errorf("%s action style = foreground %q, surface %t; want foreground text on the exit-button surface", name, action.labelColor, action.hasSurface)
+		if !settingsColorsEqual(tc.action.label.Color, systemColorForVariant(tc.labelColor, app.Settings().ThemeVariant())) {
+			t.Errorf("%s label color = %v, want the app theme color %q", tc.name, tc.action.label.Color, tc.labelColor)
 		}
-		if !settingsColorsEqual(action.tappable.restColor, settings.exitButton.tappable.restColor) {
-			t.Errorf("%s resting surface = %v, want exit-button surface %v", name, action.tappable.restColor, settings.exitButton.tappable.restColor)
+		if !tc.action.hasSurface {
+			t.Errorf("%s action should retain the settings surface", tc.name)
 		}
-		if !settingsColorsEqual(action.tappable.hoverColor(), settings.exitButton.tappable.hoverColor()) {
-			t.Errorf("%s hover color = %v, want exit-button hover %v", name, action.tappable.hoverColor(), settings.exitButton.tappable.hoverColor())
+		if !settingsColorsEqual(tc.action.tappable.restColor, settings.exitButton.tappable.restColor) {
+			t.Errorf("%s resting surface = %v, want exit-button surface %v", tc.name, tc.action.tappable.restColor, settings.exitButton.tappable.restColor)
+		}
+		if !settingsColorsEqual(tc.action.tappable.hoverColor(), settings.exitButton.tappable.hoverColor()) {
+			t.Errorf("%s hover color = %v, want exit-button hover %v", tc.name, tc.action.tappable.hoverColor(), settings.exitButton.tappable.hoverColor())
 		}
 	}
 }
@@ -446,5 +452,64 @@ func TestSettingsCategoryAndSourceGroupsMatchReferenceHeights(t *testing.T) {
 	sourceRows := sourceCard.Objects[1]
 	if got, want := sourceRows.MinSize().Height, float32(204); got != want {
 		t.Errorf("source group height = %v, want %v", got, want)
+	}
+}
+
+func TestSettingsTextActionsAlignTheirLabels(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	settings := newSourcesView(app, nil, nil)
+	settings.content(func() {}, func() {})
+	editor := newCategoryEditorView(
+		app,
+		newsCategory{Name: "Cloud"},
+		false,
+		nil,
+		nil,
+		func() {},
+		func(newsCategory) {},
+		func(string) {},
+	)
+	editor.content(app.Settings().ThemeVariant())
+
+	for _, tc := range []struct {
+		name   string
+		action *settingsAction
+	}{
+		{name: "add feed", action: settings.addButton},
+		{name: "add category", action: settings.categoryAddButton},
+		{name: "quit", action: settings.exitButton},
+		{name: "delete category", action: editor.deleteButton},
+		{name: "save category", action: editor.saveButton},
+	} {
+		content := tc.action.tappable.content
+		content.Resize(fyne.NewSize(300, 44))
+		position, found := settingsObjectPosition(content, tc.action.label)
+		if !found {
+			t.Fatalf("%s label should be present in its button", tc.name)
+		}
+		contentStart := position.X
+		contentEnd := position.X + tc.action.label.Size().Width
+		if tc.action.icon != nil {
+			iconCell, iconFound := settingsObjectParent(content, tc.action.icon)
+			if !iconFound {
+				t.Fatalf("%s icon cell should be present in its button", tc.name)
+			}
+			iconPosition, _ := settingsObjectPosition(content, iconCell)
+			contentStart = min(contentStart, iconPosition.X)
+			contentEnd = max(contentEnd, iconPosition.X+iconCell.Size().Width)
+		}
+		if tc.name == "quit" {
+			if got, want := contentStart, settingsActionHorizontalPadding; got != want {
+				t.Errorf("quit label starts at x=%v, want left padding %v", got, want)
+			}
+			continue
+		}
+		center := (contentStart + contentEnd) / 2
+		if difference := center - content.Size().Width/2; difference < -0.5 || difference > 0.5 {
+			t.Errorf("%s content center = %v, want button center %v", tc.name, center, content.Size().Width/2)
+		}
 	}
 }
