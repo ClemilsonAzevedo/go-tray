@@ -13,11 +13,21 @@ import (
 )
 
 func (v *newsView) showArticles(articles []news.Article) {
-	v.showArticlesForVariant(articles, currentThemeVariant())
+	v.sourceArticles = slices.Clone(articles)
+	v.articlesLoaded = true
+	if v.app == nil {
+		v.showArticlesForVariant(articles, currentThemeVariant())
+		return
+	}
+	v.showArticlesForSelectedCategory(currentThemeVariant())
 }
 
 func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.ThemeVariant) {
-	if sameArticles(v.rendered, articles) && v.renderedIsError == v.statusIsError {
+	v.showArticlesForVariantWithRefresh(articles, variant, false)
+}
+
+func (v *newsView) showArticlesForVariantWithRefresh(articles []news.Article, variant fyne.ThemeVariant, force bool) {
+	if !force && sameArticles(v.rendered, articles) && v.renderedIsError == v.statusIsError {
 		return
 	}
 	v.stopArticleEntryAnimation()
@@ -28,17 +38,20 @@ func (v *newsView) showArticlesForVariant(articles []news.Article, variant fyne.
 	states := make([]*articleRowState, 0, len(articles))
 	background := systemColorForVariant(theme.ColorNameBackground, variant)
 	var entryAnimationFlags []bool
+	var categories []newsCategory
 	if v.app != nil {
 		entryAnimationFlags = articleEntryFlags(articles, v.rendered, articleEntryMaxAnimatedArticles)
+		categories = loadCategories(v.app.Preferences())
 	}
 	if v.statusIsError {
 		objects = append(objects, cacheErrorNotice(variant, v.refreshAction))
 	}
 	for index, article := range articles {
-		row := articleRowForVariantWithReadState(
+		row := articleRowForVariantWithCategories(
 			article,
 			v.openArticle,
 			variant,
+			categoryNamesForArticle(categories, article),
 			func(bool) { v.publishTrayState() },
 			v.showCopyFeedback,
 		)
@@ -107,6 +120,7 @@ func (v *newsView) refreshTypography() {
 	if v.settingsView != nil {
 		v.settingsView.refreshTypography()
 	}
+	v.rebuildCategoryChips()
 }
 
 func (v *newsView) copyHoveredArticle() {
@@ -330,6 +344,7 @@ func sameArticles(left, right []news.Article) bool {
 				left.Link == right.Link &&
 				left.Published == right.Published &&
 				left.Source == right.Source &&
+				left.SourceURL == right.SourceURL &&
 				left.Summary == right.Summary &&
 				slices.Equal(left.Terms, right.Terms) &&
 				left.Title == right.Title

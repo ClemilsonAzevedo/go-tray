@@ -131,7 +131,7 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 		header := state.body.Objects[0].(*fyne.Container)
 		return header.Objects[0].MinSize().Width
 	}
-	unreadSourceWidth := sourceWidth()
+	initialSourceWidth := sourceWidth()
 	if !strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
 		t.Fatalf("unread article accessible name = %q, want unread state", item.AccessibilityLabel())
 	}
@@ -145,8 +145,8 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	if got, want := state.readStatus.Text, "Lida"; got != want {
 		t.Errorf("visible read state = %q, want %q", got, want)
 	}
-	if got := sourceWidth(); got <= unreadSourceWidth {
-		t.Errorf("source width after marking article read = %v, want more than unread width %v", got, unreadSourceWidth)
+	if got := sourceWidth(); got != initialSourceWidth {
+		t.Errorf("source width after marking article read = %v, want unchanged width %v", got, initialSourceWidth)
 	}
 	if !strings.Contains(item.AccessibilityLabel(), "Estado: lida") || strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
 		t.Errorf("read article accessible name = %q, want updated read state", item.AccessibilityLabel())
@@ -166,8 +166,8 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	if got, want := state.readStatus.Text, "Não lida"; got != want {
 		t.Errorf("visible unread state = %q, want %q", got, want)
 	}
-	if got := sourceWidth(); got != unreadSourceWidth {
-		t.Errorf("source width after marking article unread = %v, want original width %v", got, unreadSourceWidth)
+	if got := sourceWidth(); got != initialSourceWidth {
+		t.Errorf("source width after marking article unread = %v, want original width %v", got, initialSourceWidth)
 	}
 	header := state.body.Objects[0].(*fyne.Container)
 	availableWidth := state.width - 2*articleRowHorizontalPadding

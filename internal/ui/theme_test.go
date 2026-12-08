@@ -316,16 +316,13 @@ func TestTypographyRolesUseConsistentThemeSizesAndDefaultFonts(t *testing.T) {
 	}
 }
 
-func TestThemeUsesBrandAccentForHoverInBothVariants(t *testing.T) {
+func TestThemeUsesSettingsHoverForStandardControlsInBothVariants(t *testing.T) {
 	look := NewTheme()
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		hover := color.NRGBAModel.Convert(look.Color(theme.ColorNameHover, variant)).(color.NRGBA)
-		accent := color.NRGBAModel.Convert(look.Color(theme.ColorNamePrimary, variant)).(color.NRGBA)
-		if hover.R != accent.R || hover.G != accent.G || hover.B != accent.B {
-			t.Errorf("hover color for variant %v = %v, want brand hue %v", variant, hover, accent)
-		}
-		if hover.A < 0x70 || hover.A == 0xFF {
-			t.Errorf("hover color for variant %v alpha = %d, want a visible translucent peach highlight", variant, hover.A)
+		want := color.NRGBAModel.Convert(settingsHoverColor(variant)).(color.NRGBA)
+		if hover != want {
+			t.Errorf("hover color for variant %v = %v, want shared settings hover %v", variant, hover, want)
 		}
 	}
 

@@ -141,6 +141,9 @@ func TestNewsViewPublishesTrayStateForRefreshSuccessAndFailure(t *testing.T) {
 				Total:    1,
 				Updated:  time.Now(),
 			}, test.err)
+			if !view.articlesLoaded || !sameArticles(view.sourceArticles, []news.Article{article}) {
+				t.Errorf("filter source articles after %s = %+v, loaded %t; want the returned article", test.name, view.sourceArticles, view.articlesLoaded)
+			}
 
 			if len(states) < 2 || states[0] != (TrayState{Loading: true}) {
 				t.Fatalf("tray state events = %+v, want a loading event followed by completion", states)
@@ -212,6 +215,9 @@ func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
 		updated: canvas.NewText("atualizado agora", color.Black),
 	}
 	view.refresh()
+	if view.articlesLoaded || len(view.sourceArticles) != 0 {
+		t.Errorf("filter source articles after empty refresh = %+v, loaded %t; want empty and unloaded", view.sourceArticles, view.articlesLoaded)
+	}
 
 	if got := loadArticleSnapshot(app.Preferences()); len(got.Articles) != 0 || got.Total != 0 {
 		t.Fatalf("cached snapshot = %+v, want empty snapshot", got)
@@ -351,6 +357,12 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 				},
 			}
 			view.render(test.snapshot, test.err)
+			if wantLoaded := len(test.snapshot.Articles) > 0; view.articlesLoaded != wantLoaded {
+				t.Errorf("filter articles loaded = %t, want %t", view.articlesLoaded, wantLoaded)
+			}
+			if !sameArticles(view.sourceArticles, test.snapshot.Articles) {
+				t.Errorf("filter source articles = %+v, want %+v", view.sourceArticles, test.snapshot.Articles)
+			}
 
 			button := findNewsActionButton(view.list, test.action)
 			if button == nil {
@@ -548,6 +560,9 @@ func TestNewsViewIgnoresFetchAfterSourcesRemoved(t *testing.T) {
 		Updated:  time.Now(),
 	}
 	view.completeRefresh(1, []string{"https://example.com/feed.xml"}, lateSnapshot, nil)
+	if view.articlesLoaded || len(view.sourceArticles) != 0 {
+		t.Errorf("filter source articles after late response = %+v, loaded %t; want empty and unloaded", view.sourceArticles, view.articlesLoaded)
+	}
 
 	if got := loadArticleSnapshot(app.Preferences()); len(got.Articles) != 0 || got.Total != 0 {
 		t.Fatalf("cached snapshot = %+v, want empty snapshot", got)

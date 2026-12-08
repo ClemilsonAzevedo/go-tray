@@ -14,24 +14,26 @@ import (
 
 type toolbarButton struct {
 	widget.BaseWidget
-	content            fyne.CanvasObject
-	background         *canvas.Circle
-	focusRing          *canvas.Circle
-	icon               *canvas.Image
-	iconResource       fyne.Resource
-	iconFrames         []fyne.Resource
-	iconAnimation      *fyne.Animation
-	pressTimer         *time.Timer
-	onTap              func()
-	animation          *fyne.Animation
-	accessibilityLabel string
-	danger             bool
-	enabled            bool
-	hovered            bool
-	loading            bool
-	focused            bool
-	pressed            bool
-	motionReduced      func() bool
+	content                      fyne.CanvasObject
+	background                   *canvas.Circle
+	focusRing                    *canvas.Circle
+	icon                         *canvas.Image
+	iconResource                 fyne.Resource
+	iconFrames                   []fyne.Resource
+	iconAnimation                *fyne.Animation
+	pressTimer                   *time.Timer
+	onTap                        func()
+	animation                    *fyne.Animation
+	accessibilityLabel           string
+	danger                       bool
+	enabled                      bool
+	hovered                      bool
+	loading                      bool
+	focused                      bool
+	pressed                      bool
+	transparentRestingBackground bool
+	hoverColor                   func() color.Color
+	motionReduced                func() bool
 }
 
 func newToolbarButton(icon fyne.Resource, danger bool, onTap func(), actionName ...string) *toolbarButton {
@@ -235,7 +237,7 @@ func (b *toolbarButton) setHovered(hovered bool) {
 	if b.animation != nil {
 		b.animation.Stop()
 	}
-	target := buttonStateColor(b.danger, b.enabled, hovered, b.pressed)
+	target := b.backgroundColor(hovered, b.pressed)
 	if b.motionReduced != nil && b.motionReduced() {
 		b.refreshVisualState()
 		return
@@ -254,6 +256,27 @@ func (b *toolbarButton) setHovered(hovered bool) {
 
 func toolbarButtonColor(danger, hovered bool) color.NRGBA {
 	return buttonStateColor(danger, true, hovered, false)
+}
+
+func (b *toolbarButton) setTransparentRestingBackground() {
+	b.transparentRestingBackground = true
+	b.refreshVisualState()
+}
+
+func (b *toolbarButton) setHoverColor(resolve func() color.Color) {
+	b.hoverColor = resolve
+	b.refreshVisualState()
+}
+
+func (b *toolbarButton) backgroundColor(hovered, pressed bool) color.NRGBA {
+	if (hovered || pressed) && b.hoverColor != nil {
+		return color.NRGBAModel.Convert(b.hoverColor()).(color.NRGBA)
+	}
+	fill := buttonStateColor(b.danger, b.enabled, hovered, pressed)
+	if b.transparentRestingBackground && !hovered && !pressed {
+		fill.A = 0
+	}
+	return fill
 }
 
 func buttonStateColor(danger, enabled, hovered, pressed bool) color.NRGBA {
@@ -285,7 +308,7 @@ func buttonStateColor(danger, enabled, hovered, pressed bool) color.NRGBA {
 }
 
 func (b *toolbarButton) refreshVisualState() {
-	b.background.FillColor = buttonStateColor(b.danger, b.enabled, b.hovered, b.pressed)
+	b.background.FillColor = b.backgroundColor(b.hovered, b.pressed)
 	b.background.Refresh()
 	focusColor := color.NRGBAModel.Convert(systemColor(theme.ColorNamePrimary)).(color.NRGBA)
 	if b.focused && b.enabled {

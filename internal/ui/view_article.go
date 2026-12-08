@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
@@ -13,13 +14,13 @@ import (
 )
 
 const (
-	articleListHorizontalPadding = 6
-	articleRowHorizontalPadding  = 10
-	articleRowVerticalPadding    = 8
+	articleListHorizontalPadding = designSpaceMedium
+	articleRowHorizontalPadding  = designSpaceWide
+	articleRowVerticalPadding    = designSpaceLarge
 	articleFieldLineCount        = 2
-	articleExternalIconSize      = 18
+	articleExternalIconSize      = 14
 	articleExternalIconSpacing   = 4
-	articleHeaderSpacing         = 6
+	articleHeaderSpacing         = designSpaceMedium
 	articleMetadataDotSize       = 2.5
 )
 
@@ -38,11 +39,23 @@ func articleRowForVariantWithReadState(
 	onReadStateChanged func(bool),
 	onCopied ...func(),
 ) fyne.CanvasObject {
+	return articleRowForVariantWithCategories(article, open, variant, nil, onReadStateChanged, onCopied...)
+}
+
+func articleRowForVariantWithCategories(
+	article news.Article,
+	open func(string),
+	variant fyne.ThemeVariant,
+	categoryNames []string,
+	onReadStateChanged func(bool),
+	onCopied ...func(),
+) fyne.CanvasObject {
 	state := &articleRowState{
-		article: article,
-		variant: variant,
-		body:    container.New(layout.NewCustomPaddedVBoxLayout(4)),
-		read:    articleIsRead(article.Link),
+		article:       article,
+		categoryNames: slices.Clone(categoryNames),
+		variant:       variant,
+		body:          container.New(layout.NewCustomPaddedVBoxLayout(4)),
+		read:          articleIsRead(article.Link),
 	}
 	background := canvas.NewRectangle(color.Transparent)
 	content := container.NewStack(
@@ -67,8 +80,9 @@ func articleRowForVariantWithReadState(
 				open(article.Link)
 			}
 		},
-		articleAccessibilityLabel(article, state.read),
+		articleRowAccessibilityLabel(article, state.read, state.categoryNames),
 	)
+	tappable.setHoverColor(func() color.Color { return brandAccentTint(variant, 0x70) })
 	tappable.onHoverChange = state.setHovered
 	state.onReadStateChanged = func(read bool) {
 		tappable.setAccessibilityLabel(articleAccessibilityLabel(article, read))
@@ -113,6 +127,7 @@ func articleTappable(object fyne.CanvasObject) *tappable {
 
 type articleRowState struct {
 	article            news.Article
+	categoryNames      []string
 	variant            fyne.ThemeVariant
 	body               *fyne.Container
 	indicator          *canvas.Circle
@@ -146,19 +161,53 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		s.readStatus = canvas.NewText("", systemColorForVariant(articleMetadataSecondaryColorName, s.variant))
 	}
 	s.readStatus.Text = articleReadStateLabel(s.read)
-	s.readStatus.Color = systemColorForVariant(articleMetadataSecondaryColorName, s.variant)
+	statusColor := articleMetadataSecondaryColorName
+	if !s.read {
+		statusColor = theme.ColorNameForeground
+	}
+	s.readStatus.Color = systemColorForVariant(statusColor, s.variant)
 	applyTypography(s.readStatus, typographyMetadata)
-	sourceWidth := max(
+	s.readStatus.TextStyle.Bold = !s.read
+	categoryLabel := strings.Join(s.categoryNames, ", ")
+	availableHeaderWidth := max(
 		float32(1),
-		textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-3*articleHeaderSpacing-articleMetadataDotSize,
+		textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-4*articleHeaderSpacing-articleMetadataDotSize,
 	)
+	sourceLabel := strings.ToUpper(plainText(s.article.Source))
+	sourceSize := typographySize(typographyMetadata)
+	categorySize := sourceSize * 0.86
+	categoryWidth := float32(0)
+	categorySpacing := float32(articleHeaderSpacing)
+	sourceWidth := min(measuredTextWidth(sourceLabel, sourceSize, typographyMetadata.style), availableHeaderWidth)
+	if categoryLabel != "" {
+		categorySpacing = 3
+		categoryWidth = min(measuredTextWidth(categoryLabel, categorySize, typographyMetadata.style), availableHeaderWidth*0.42)
+		categoryWidth = max(float32(1), categoryWidth)
+		sourceWidth = max(float32(1), min(
+			measuredTextWidth(sourceLabel, sourceSize, typographyMetadata.style),
+			availableHeaderWidth-categoryWidth-categorySpacing,
+		))
+	}
 	source := clampedText(
-		strings.ToUpper(plainText(s.article.Source)),
+		fitTextWithEllipsis(sourceLabel, sourceWidth, sourceSize, typographyMetadata.style),
 		sourceWidth,
-		typographySize(typographyMetadata),
+		sourceSize,
 		systemColorForVariant(articleMetadataSecondaryColorName, s.variant),
 		typographyMetadata.style,
 	)
+	categoryObjects := []fyne.CanvasObject{source}
+	if categoryLabel != "" {
+		categoryObjects = append(categoryObjects,
+			clampedText(
+				fitTextWithEllipsis(categoryLabel, categoryWidth, categorySize, typographyMetadata.style),
+				categoryWidth,
+				categorySize,
+				systemColorForVariant(theme.ColorNameDisabled, s.variant),
+				typographyMetadata.style,
+			),
+		)
+	}
+	sourceAndCategory := container.New(layout.NewCustomPaddedHBoxLayout(categorySpacing), categoryObjects...)
 	if s.indicator == nil {
 		s.indicator = canvas.NewCircle(systemColorForVariant(articleAccentColorName, s.variant))
 	} else {
@@ -175,7 +224,8 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 			s.indicator,
 		),
 	)
-	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), source, dot, updated, s.readStatus)
+	headerObjects := []fyne.CanvasObject{sourceAndCategory, layout.NewSpacer(), updated, dot, s.readStatus}
+	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), headerObjects...)
 
 	titleWidth := max(float32(1), textWidth-articleExternalIconSize-articleExternalIconSpacing)
 	title := clampedText(
@@ -282,6 +332,14 @@ func articleAccessibilityLabel(article news.Article, read bool) string {
 	addField("Resumo", article.Summary)
 	parts = append(parts, "Estado: "+strings.ToLower(articleReadStateLabel(read)))
 	return strings.Join(parts, ". ")
+}
+
+func articleRowAccessibilityLabel(article news.Article, read bool, categoryNames []string) string {
+	label := articleAccessibilityLabel(article, read)
+	if len(categoryNames) == 0 {
+		return label
+	}
+	return label + ". Categorias: " + strings.Join(categoryNames, ", ")
 }
 
 func articleReadStateLabel(read bool) string {

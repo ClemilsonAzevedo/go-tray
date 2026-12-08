@@ -2,56 +2,106 @@ package ui
 
 import (
 	"context"
+	"image/color"
 	"slices"
 	"strings"
 
 	"fyne.io/fyne/v2"
-	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
-	"fyne.io/fyne/v2/theme"
 	"fyne.io/fyne/v2/widget"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
+
+type settingsSourceLabelLayout struct {
+	minHeight float32
+}
+
+func (settingsSourceLabelLayout) Layout(objects []fyne.CanvasObject, size fyne.Size) {
+	if len(objects) == 0 {
+		return
+	}
+	label := objects[0]
+	labelHeight := label.MinSize().Height
+	label.Resize(fyne.NewSize(size.Width, labelHeight))
+	labelY := (size.Height - labelHeight) / 2
+	if labelY < 0 {
+		labelY = 0
+	}
+	label.Move(fyne.NewPos(0, labelY))
+}
+
+func (l settingsSourceLabelLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
+	if len(objects) == 0 {
+		return fyne.NewSize(0, 0)
+	}
+	minSize := objects[0].MinSize()
+	minSize.Height = max(minSize.Height, l.minHeight)
+	return minSize
+}
 
 func (v *sourcesView) rebuildSources() {
 	v.rebuildSourcesForVariant(v.app.Settings().ThemeVariant())
 }
 
 func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
-	v.rows.Objects = nil
-	borderColor := systemColorForVariant(theme.ColorNameSeparator, variant)
+	rows := container.New(layout.NewCustomPaddedVBoxLayout(0))
 	sources := loadSources(v.app)
-	v.rows.Add(container.NewVBox(v.addButton, v.addForm))
+	categories := loadCategories(v.app.Preferences())
 	if len(sources) == 0 {
-		v.rows.Add(
+		rows.Add(categoryDivider(variant))
+		rows.Add(
 			container.NewPadded(
 				labelWithTypography(
 					"Nenhuma fonte cadastrada.",
 					fyne.TextAlignLeading,
-					typographyState,
+					typographySettingsRow,
 				),
 			),
 		)
 	}
 	for _, source := range sources {
-		label := labelWithTypography(source, fyne.TextAlignLeading, typographyState)
+		domain := sourceHostname(source)
+		label := labelWithTypography(domain, fyne.TextAlignLeading, typographySettingsRow)
+		label.Wrapping = fyne.TextWrapOff
 		label.Truncation = fyne.TextTruncateEllipsis
-		removeButton := newToolbarButton(
+		var categoryLabel fyne.CanvasObject
+		if summary := categorySummaryForSource(categories, source); summary != "" {
+			categoryWidth := float32(104)
+			categoryLabel = container.New(
+				settingsSourceLabelLayout{minHeight: settingsListRowHeight},
+				clampedText(
+					fitTextWithEllipsis(summary, categoryWidth, typographySize(typographySettingsMetadata), typographySettingsMetadata.style),
+					categoryWidth,
+					typographySize(typographySettingsMetadata),
+					systemColorForVariant(articleMetadataSecondaryColorName, variant),
+					typographySettingsMetadata.style,
+				),
+			)
+		}
+		deleteButton := newToolbarButton(
 			iconForAction(iconDelete, variant),
 			true,
 			func() { v.removeSource(source) },
-			"Remover fonte",
+			"Remover fonte "+domain,
 		)
-		actions := container.NewHBox(removeButton)
-		rowContent := container.New(
-			layout.NewCustomPaddedLayout(8, 8, 10, 10),
-			container.NewBorder(nil, nil, nil, actions, label),
+		deleteButton.setTransparentRestingBackground()
+		deleteButton.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
+		trailingObjects := []fyne.CanvasObject{deleteButton}
+		if categoryLabel != nil {
+			trailingObjects = append([]fyne.CanvasObject{categoryLabel}, trailingObjects...)
+		}
+		trailing := container.New(layout.NewCustomPaddedHBoxLayout(designSpaceWide), trailingObjects...)
+		labelCell := container.New(
+			layout.NewCustomPaddedLayout(0, 0, designSpaceSection, designSpaceSection),
+			container.New(settingsSourceLabelLayout{}, label),
 		)
-		divider := canvas.NewRectangle(borderColor)
-		divider.SetMinSize(fyne.NewSize(0, 1))
-		v.rows.Add(container.NewVBox(rowContent, divider))
+		rowContent := container.NewBorder(nil, nil, nil, trailing, labelCell)
+		rows.Add(categoryDivider(variant))
+		rows.Add(settingsListRow(rowContent))
 	}
+	rows.Add(container.NewStack(settingsListRow(v.addButton), v.addForm))
+	v.rows.Objects = []fyne.CanvasObject{categoryCard(rows, variant)}
 	v.rows.Refresh()
 }
 
@@ -63,6 +113,11 @@ func (v *sourcesView) removeSource(source string) {
 	}
 	sources = slices.Delete(sources, index, index+1)
 	v.app.Preferences().SetStringList(sourcesKey, sources)
+	categories := removeSourceFromCategories(loadCategories(v.app.Preferences()), source)
+	if err := saveCategories(v.app.Preferences(), categories); err != nil {
+		v.status.SetText("Não foi possível atualizar as categorias da fonte removida.")
+	}
+	v.categoriesChanged()
 	v.rebuildSources()
 	v.notifyChange()
 }
@@ -94,6 +149,10 @@ func (v *sourcesView) resetTransientState() {
 	v.setStatus("")
 	v.addForm.Refresh()
 	v.addButton.Refresh()
+	v.categoryEditor = nil
+	if v.categoryNavigator != nil && v.categoryRoot != nil {
+		v.categoryNavigator.reset(v.categoryRoot)
+	}
 }
 
 func (v *sourcesView) addSource() {

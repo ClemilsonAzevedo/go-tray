@@ -24,6 +24,7 @@ const (
 	iconCopyLink     iconAction = "copy-link"
 	iconReadState    iconAction = "read-state"
 	iconBack         iconAction = "back"
+	iconChevronRight iconAction = "chevron-right"
 	iconInfo         iconAction = "info"
 	iconClose        iconAction = "close"
 	iconDelete       iconAction = "delete"
@@ -43,6 +44,7 @@ var actionIcons = map[iconAction]iconDefinition{
 	iconCopyLink:     {symbol: "doc.on.doc", fallback: icCopy, color: articleMetadataSecondaryColorName},
 	iconReadState:    {symbol: "checkmark.circle", fallback: icRead, color: articleMetadataSecondaryColorName},
 	iconBack:         {symbol: "chevron.left", fallback: icBack, color: articleMetadataSecondaryColorName},
+	iconChevronRight: {symbol: "chevron.right", fallback: icChevronRight, color: articleMetadataSecondaryColorName},
 	iconInfo:         {symbol: "info.circle", fallback: icInfo, color: articleMetadataSecondaryColorName},
 	iconClose:        {symbol: "xmark", fallback: icClose, color: articleMetadataSecondaryColorName},
 	iconDelete:       {symbol: "trash", fallback: icDelete, color: theme.ColorNameError},
