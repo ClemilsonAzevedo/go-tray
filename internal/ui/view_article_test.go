@@ -70,6 +70,23 @@ func TestArticleAccessibleNameWithNoMetadataContainsActionAndReadState(t *testin
 	}
 }
 
+func TestArticleRowKeepsBrandHoverColor(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	row := articleTappable(articleRowForVariant(news.Article{Link: "https://example.com"}, nil, theme.VariantLight))
+	if row == nil {
+		t.Fatal("article row should expose its tappable element")
+	}
+	if row.hoverColor == nil {
+		t.Fatal("article row should explicitly preserve its brand hover color")
+	}
+	if got, want := color.NRGBAModel.Convert(row.hoverColor()).(color.NRGBA), color.NRGBAModel.Convert(brandAccentTint(theme.VariantLight, 0x70)).(color.NRGBA); got != want {
+		t.Errorf("article hover color = %v, want preserved brand color %v", got, want)
+	}
+}
+
 func TestArticleRowReflowsForLargerText(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())

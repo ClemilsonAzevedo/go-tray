@@ -32,6 +32,7 @@ type toolbarButton struct {
 	focused                      bool
 	pressed                      bool
 	transparentRestingBackground bool
+	hoverColor                   func() color.Color
 	motionReduced                func() bool
 }
 
@@ -262,7 +263,15 @@ func (b *toolbarButton) setTransparentRestingBackground() {
 	b.refreshVisualState()
 }
 
+func (b *toolbarButton) setHoverColor(resolve func() color.Color) {
+	b.hoverColor = resolve
+	b.refreshVisualState()
+}
+
 func (b *toolbarButton) backgroundColor(hovered, pressed bool) color.NRGBA {
+	if (hovered || pressed) && b.hoverColor != nil {
+		return color.NRGBAModel.Convert(b.hoverColor()).(color.NRGBA)
+	}
 	fill := buttonStateColor(b.danger, b.enabled, hovered, pressed)
 	if b.transparentRestingBackground && !hovered && !pressed {
 		fill.A = 0

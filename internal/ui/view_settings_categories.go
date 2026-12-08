@@ -23,7 +23,7 @@ type categoryEditorView struct {
 	selectedCount  *canvas.Text
 	sourceRows     *fyne.Container
 	sourceOrder    []string
-	sourceDomains  map[string]string
+	sourceURLs     map[string]string
 	sourceSwitches map[string]*sourceCategorySwitch
 	deleteButton   *widget.Button
 	saveButton     *widget.Button
@@ -52,7 +52,7 @@ func newCategoryEditorView(
 		selectedCount:  canvas.NewText("", systemColor(theme.ColorNameDisabled)),
 		sourceRows:     container.NewVBox(),
 		sourceOrder:    append([]string(nil), sources...),
-		sourceDomains:  make(map[string]string, len(sources)),
+		sourceURLs:     make(map[string]string, len(sources)),
 		sourceSwitches: make(map[string]*sourceCategorySwitch, len(sources)),
 		categories:     categories,
 		onBack:         onBack,
@@ -76,8 +76,8 @@ func newCategoryEditorView(
 	}
 	for _, source := range sources {
 		_, checked := selectedSources[source]
-		sourceName, domain := categorySourceDescription(app, source)
-		editor.sourceDomains[source] = domain
+		sourceName, sourceURL := categorySourceDescription(app, source)
+		editor.sourceURLs[source] = sourceURL
 		sourceSwitch := newSourceCategorySwitch(category.Name, sourceName, checked, func(bool) { editor.updateSelectedCount() })
 		editor.sourceSwitches[source] = sourceSwitch
 	}
@@ -94,12 +94,14 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	title := canvas.NewText(titleText, systemColorForVariant(theme.ColorNameForeground, variant))
 	applyTypography(title, typographyScreenTitle)
 	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, v.onBack, "Voltar às categorias")
+	styleSettingsToolbarButton(v.backButton, variant)
 	header := container.New(
 		layout.NewCustomPaddedLayout(8, 8, 14, 14),
 		container.New(layout.NewCustomPaddedHBoxLayout(10), v.backButton, title),
 	)
 
-	nameHeading := categorySectionHeading("NOME", variant)
+	nameHeading := categorySectionHeading("Nome", variant)
+	nameField := categoryCard(v.nameEntry, variant)
 	v.selectedCount.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)
 	v.selectedCount.Refresh()
 	sourcesHeading := container.NewBorder(nil, nil, nil, nil, v.selectedCount)
@@ -107,7 +109,7 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	sourceCard := categoryCard(v.sourceRows, variant)
 	bodyContent := container.New(layout.NewCustomPaddedVBoxLayout(8),
 		nameHeading,
-		v.nameEntry,
+		nameField,
 		sourcesHeading,
 		sourceCard,
 		v.status,
@@ -115,12 +117,12 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 14, 14), bodyContent))
 
 	v.deleteButton = widget.NewButton("Excluir", func() { v.delete() })
-	v.deleteButton.Importance = widget.LowImportance
+	v.deleteButton.Importance = widget.MediumImportance
 	if v.isNew {
 		v.deleteButton.Hide()
 	}
 	v.saveButton = widget.NewButton("Salvar categoria", v.save)
-	v.saveButton.Importance = widget.HighImportance
+	v.saveButton.Importance = widget.MediumImportance
 	footer := container.New(
 		layout.NewCustomPaddedLayout(14, 14, 14, 14),
 		container.NewHBox(v.deleteButton, layout.NewSpacer(), v.saveButton),
@@ -134,7 +136,7 @@ func (v *categoryEditorView) rebuildSourceRows(variant fyne.ThemeVariant) {
 		sourceSwitch := v.sourceSwitches[source]
 		sourceSwitch.refreshVisuals()
 		sourceSwitch.Refresh()
-		v.sourceRows.Add(v.sourceRow(sourceSwitch.sourceName, v.sourceDomains[source], sourceSwitch, variant))
+		v.sourceRows.Add(v.sourceRow(sourceSwitch.sourceName, v.sourceURLs[source], sourceSwitch, variant))
 	}
 	if len(v.sourceOrder) == 0 {
 		v.sourceRows.Add(v.emptySourcesMessage(variant))
@@ -142,10 +144,10 @@ func (v *categoryEditorView) rebuildSourceRows(variant fyne.ThemeVariant) {
 	v.sourceRows.Refresh()
 }
 
-func (v *categoryEditorView) sourceRow(name, domain string, sourceSwitch *sourceCategorySwitch, variant fyne.ThemeVariant) fyne.CanvasObject {
+func (v *categoryEditorView) sourceRow(name, sourceURL string, sourceSwitch *sourceCategorySwitch, variant fyne.ThemeVariant) fyne.CanvasObject {
 	nameLabel := labelWithTypography(name, fyne.TextAlignLeading, typographyState)
-	domainLabel := labelWithTypography(domain, fyne.TextAlignLeading, typographyMetadata)
-	text := container.NewVBox(nameLabel, domainLabel)
+	sourceLabel := labelWithTypography(sourceURL, fyne.TextAlignLeading, typographyMetadata)
+	text := container.NewVBox(nameLabel, sourceLabel)
 	row := container.NewBorder(nil, nil, nil, sourceSwitch, container.New(layout.NewCustomPaddedLayout(8, 8, 14, 14), text))
 	if len(v.sourceRows.Objects) == 0 {
 		return row
@@ -170,7 +172,7 @@ func (v *categoryEditorView) updateSelectedCount() {
 	if count == 1 {
 		selectedLabel = "selecionada"
 	}
-	v.selectedCount.Text = "FONTES · " + strconv.Itoa(count) + " " + selectedLabel
+	v.selectedCount.Text = "Fontes · " + strconv.Itoa(count) + " " + selectedLabel
 	applyTypography(v.selectedCount, typographyMetadata)
 	v.selectedCount.Refresh()
 }
@@ -223,7 +225,7 @@ func categorySectionHeading(text string, variant fyne.ThemeVariant) *canvas.Text
 }
 
 func categoryCard(content fyne.CanvasObject, variant fyne.ThemeVariant) fyne.CanvasObject {
-	background := canvas.NewRectangle(systemColorForVariant(theme.ColorNameInputBackground, variant))
+	background := canvas.NewRectangle(settingsSurfaceColor(variant))
 	background.CornerRadius = 12
 	return container.NewStack(background, content)
 }
@@ -239,7 +241,7 @@ func (v *sourcesView) rebuildCategoriesForVariant(variant fyne.ThemeVariant) {
 	if v.categoryRows == nil || v.categoryAddButton == nil {
 		return
 	}
-	rows := container.NewVBox()
+	rows := container.New(layout.NewCustomPaddedVBoxLayout(0))
 	for index, category := range loadCategories(v.app.Preferences()) {
 		if index > 0 {
 			rows.Add(categoryDivider(variant))
@@ -249,27 +251,35 @@ func (v *sourcesView) rebuildCategoriesForVariant(variant fyne.ThemeVariant) {
 	if len(rows.Objects) > 0 {
 		rows.Add(categoryDivider(variant))
 	}
-	rows.Add(v.categoryAddButton)
-	background := canvas.NewRectangle(systemColorForVariant(theme.ColorNameInputBackground, variant))
+	rows.Add(settingsListRow(v.categoryAddButton))
+	background := canvas.NewRectangle(settingsSurfaceColor(variant))
 	background.CornerRadius = 12
 	v.categoryRows.Objects = []fyne.CanvasObject{container.NewStack(background, rows)}
 	v.categoryRows.Refresh()
 }
 
 func (v *sourcesView) categoryRow(category newsCategory, variant fyne.ThemeVariant) fyne.CanvasObject {
-	name := labelWithTypography(category.Name, fyne.TextAlignLeading, typographyState)
+	name := labelWithTypography(category.Name, fyne.TextAlignLeading, typographySettingsRow)
 	count := canvas.NewText(formatSourceCount(len(category.Sources)), systemColorForVariant(articleMetadataSecondaryColorName, variant))
-	applyTypography(count, typographyMetadata)
+	applyTypography(count, typographySettingsMetadata)
 	accessibilityLabel := "Editar categoria " + category.Name + ", " + formatSourceCount(len(category.Sources))
-	icon := widget.NewIcon(theme.DefaultTheme().Icon(theme.IconNameNavigateNext))
-	trailing := container.New(layout.NewCustomPaddedHBoxLayout(6), count, icon)
-	content := container.NewBorder(nil, nil, nil, trailing, container.New(layout.NewCustomPaddedLayout(12, 12, 14, 14), name))
+	chevronImage := canvas.NewImageFromResource(iconForAction(iconChevronRight, variant))
+	chevronImage.FillMode = canvas.ImageFillContain
+	icon := container.NewGridWrap(fyne.NewSize(18, 18), chevronImage)
+	trailingContent := container.New(
+		layout.NewCustomPaddedHBoxLayout(10),
+		settingsFixedHeightRow(container.NewCenter(count), settingsListRowHeight),
+		settingsFixedHeightRow(container.NewCenter(icon), settingsListRowHeight),
+	)
+	trailing := container.New(layout.NewCustomPaddedLayout(0, 0, 0, 14), trailingContent)
+	content := container.NewBorder(nil, nil, nil, trailing, container.New(layout.NewCustomPaddedLayout(0, 0, 14, 14), name))
 	background := canvas.NewRectangle(color.Transparent)
 	background.CornerRadius = 8
 	row := newTappable(container.NewStack(background, content), background, func() {
 		v.openCategoryEditor(category, false)
 	}, accessibilityLabel)
-	return row
+	row.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
+	return settingsListRow(row)
 }
 
 func categoryDivider(variant fyne.ThemeVariant) fyne.CanvasObject {
@@ -343,19 +353,23 @@ func (v *sourcesView) categoriesChanged() {
 	}
 }
 
-func categorySourceDescription(app fyne.App, sourceURL string) (string, string) {
-	host := sourceURL
+func sourceHostname(sourceURL string) string {
 	if parsed, err := url.Parse(sourceURL); err == nil && parsed.Hostname() != "" {
-		host = parsed.Hostname()
+		return parsed.Hostname()
 	}
+	return "Fonte RSS"
+}
+
+func categorySourceDescription(app fyne.App, sourceURL string) (string, string) {
+	host := sourceHostname(sourceURL)
 	if app != nil {
 		for _, article := range loadArticleSnapshot(app.Preferences()).Articles {
 			if article.SourceURL == sourceURL && strings.TrimSpace(article.Source) != "" {
-				return article.Source, host
+				return article.Source, sourceURL
 			}
 		}
 	}
-	return host, host
+	return host, sourceURL
 }
 
 func formatSourceCount(count int) string {

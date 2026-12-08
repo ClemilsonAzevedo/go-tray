@@ -111,6 +111,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		"Atualizar notícias",
 	)
 	view.refreshButton.setTransparentRestingBackground()
+	view.refreshButton.setHoverColor(func() color.Color { return settingsHoverColor(currentThemeVariant()) })
 	view.refreshButton.setIconFrames(refreshIconFrames())
 	var navigator *pageNavigator
 	var settingsContent fyne.CanvasObject
@@ -130,6 +131,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		"Configurações",
 	)
 	view.settingsButton.setTransparentRestingBackground()
+	view.settingsButton.setHoverColor(func() color.Color { return settingsHoverColor(currentThemeVariant()) })
 	view.brandIcon = widget.NewIcon(themeIcon(a.Settings().ThemeVariant(), icEyeLight, icEye))
 	brand := container.New(
 		layout.NewCustomPaddedHBoxLayout(6),
@@ -165,6 +167,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 		"Sobre o Look News",
 	)
 	view.infoButton.setTransparentRestingBackground()
+	view.infoButton.setHoverColor(func() color.Color { return settingsHoverColor(currentThemeVariant()) })
 	footer := container.New(
 		layout.NewCustomPaddedLayout(6, 6, 14, 14),
 		container.New(
@@ -249,14 +252,17 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 	v.brandIcon.SetResource(themeIcon(variant, icEyeLight, icEye))
 	if v.refreshButton != nil {
 		v.refreshButton.setIcon(iconForAction(iconRefresh, variant))
+		v.refreshButton.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
 		v.refreshButton.refreshVisualState()
 	}
 	if v.settingsButton != nil {
 		v.settingsButton.setIcon(iconForAction(iconSettings, variant))
+		v.settingsButton.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
 		v.settingsButton.refreshVisualState()
 	}
 	if v.infoButton != nil {
 		v.infoButton.setIcon(iconForAction(iconInfo, variant))
+		v.infoButton.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
 		v.infoButton.refreshVisualState()
 	}
 	v.count.Color = systemColorForVariant(articleMetadataSecondaryColorName, variant)

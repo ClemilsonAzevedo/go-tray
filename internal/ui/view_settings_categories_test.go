@@ -5,7 +5,11 @@ import (
 	"testing"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/test"
+	"fyne.io/fyne/v2/theme"
+	"fyne.io/fyne/v2/widget"
+	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
 
 func TestCategoryEditorSavesSelectedSources(t *testing.T) {
@@ -36,6 +40,162 @@ func TestCategoryEditorSavesSelectedSources(t *testing.T) {
 	if saved.Name != "Cloud e Engenharia" || !slices.Equal(saved.Sources, sources) {
 		t.Errorf("saved category = %#v, want both sources in configured order", saved)
 	}
+}
+
+func TestCategoryEditorActionsUseStandardButtonImportance(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	editor := newCategoryEditorView(
+		app,
+		newsCategory{Name: "Cloud"},
+		false,
+		nil,
+		nil,
+		func() {},
+		func(newsCategory) {},
+		func(string) {},
+	)
+	editor.content(app.Settings().ThemeVariant())
+
+	for name, button := range map[string]*widget.Button{
+		"Excluir":          editor.deleteButton,
+		"Salvar categoria": editor.saveButton,
+	} {
+		if button.Importance != widget.MediumImportance {
+			t.Errorf("%s button importance = %v, want standard importance", name, button.Importance)
+		}
+	}
+}
+
+func TestCategoryEditorUsesSentenceCaseSourceCount(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	editor := newCategoryEditorView(
+		app,
+		newsCategory{Name: "Cloud"},
+		false,
+		[]string{"https://example.com/feed.xml"},
+		nil,
+		func() {},
+		func(newsCategory) {},
+		func(string) {},
+	)
+	if got, want := editor.selectedCount.Text, "Fontes · 0 selecionadas"; got != want {
+		t.Errorf("source count heading = %q, want %q", got, want)
+	}
+}
+
+func TestCategorySourceDescriptionShowsNameAndURLOnce(t *testing.T) {
+	const sourceURL = "https://aws.example/feed.xml?format=rss"
+
+	t.Run("without cached feed name", func(t *testing.T) {
+		app := test.NewApp()
+		t.Cleanup(app.Quit)
+
+		name, source := categorySourceDescription(app, sourceURL)
+		if name != "aws.example" || source != sourceURL {
+			t.Errorf("source description = (%q, %q), want (%q, %q)", name, source, "aws.example", sourceURL)
+		}
+	})
+
+	t.Run("with cached feed name", func(t *testing.T) {
+		app := test.NewApp()
+		t.Cleanup(app.Quit)
+		if err := saveArticleSnapshot(app.Preferences(), articleSnapshot{Articles: []news.Article{{
+			Source:    "AWS Architecture Blog",
+			SourceURL: sourceURL,
+		}}}); err != nil {
+			t.Fatalf("save article snapshot: %v", err)
+		}
+
+		name, source := categorySourceDescription(app, sourceURL)
+		if name != "AWS Architecture Blog" || source != sourceURL {
+			t.Errorf("source description = (%q, %q), want (%q, %q)", name, source, "AWS Architecture Blog", sourceURL)
+		}
+	})
+}
+
+func TestCategorySourceSwitchUsesCompactDimensions(t *testing.T) {
+	switchView := newSourceCategorySwitch("Cloud", "AWS Architecture Blog", false, nil)
+	if got, want := switchView.MinSize(), fyne.NewSize(40, 24); got != want {
+		t.Errorf("source switch size = %v, want %v", got, want)
+	}
+}
+
+func TestCategoryRowUsesRightChevronActionIcon(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	row := view.categoryRow(newsCategory{Name: "Cloud"}, theme.VariantDark)
+	icon := findSettingsCanvasImage(row)
+	if icon == nil {
+		t.Fatal("category row should display a themed chevron icon")
+	}
+	want := iconForAction(iconChevronRight, theme.VariantDark)
+	if icon.Resource.Name() != want.Name() {
+		t.Errorf("category navigation icon = %q, want right chevron %q", icon.Resource.Name(), want.Name())
+	}
+}
+
+func TestCategoryRowContentsAreInsetAndVerticallyCentered(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	row := view.categoryRow(newsCategory{Name: "Cloud"}, theme.VariantDark).(*tappable)
+	row.Resize(fyne.NewSize(342, settingsListRowHeight))
+
+	icon := findSettingsCanvasImage(row)
+	if icon == nil {
+		t.Fatal("category row should display a themed chevron icon")
+	}
+	iconPosition, found := settingsObjectPosition(row.content, icon)
+	if !found {
+		t.Fatal("category chevron should have a layout position")
+	}
+	if got, want := iconPosition.X+icon.Size().Width, row.content.Size().Width-14; got != want {
+		t.Errorf("category chevron right edge = %v, want 14-point inset at %v", got, want)
+	}
+
+	for _, text := range []string{"Cloud", "0 fontes"} {
+		label := findSettingsText(row, text)
+		if label == nil {
+			t.Fatalf("category row should display %q", text)
+		}
+		position, found := settingsObjectPosition(row.content, label)
+		if !found {
+			t.Fatalf("category label %q should have a layout position", text)
+		}
+		if got, want := position.Y+label.Size().Height/2, settingsListRowHeight/2; got != want {
+			t.Errorf("category label %q center Y = %v, want %v", text, got, want)
+		}
+	}
+	if got, want := iconPosition.Y+icon.Size().Height/2, settingsListRowHeight/2; got != want {
+		t.Errorf("category chevron center Y = %v, want %v", got, want)
+	}
+}
+
+func findSettingsCanvasImage(root fyne.CanvasObject) *canvas.Image {
+	switch object := root.(type) {
+	case *canvas.Image:
+		return object
+	case *fyne.Container:
+		for _, child := range object.Objects {
+			if image := findSettingsCanvasImage(child); image != nil {
+				return image
+			}
+		}
+	case *tappable:
+		return findSettingsCanvasImage(object.content)
+	}
+	return nil
 }
 
 func TestCategoryEditorRejectsBlankAndDuplicateNames(t *testing.T) {
@@ -110,5 +270,40 @@ func TestRemovingSourceUpdatesCategoryMemberships(t *testing.T) {
 	got := loadCategories(app.Preferences())
 	if len(got) != 2 || !slices.Equal(got[0].Sources, []string{remainingSource}) || len(got[1].Sources) != 0 {
 		t.Errorf("category memberships after removing source = %#v", got)
+	}
+}
+
+func TestSettingsCategoryAndSourceGroupsMatchReferenceHeights(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	sources := []string{
+		"https://one.example/feed",
+		"https://two.example/feed",
+		"https://three.example/feed",
+		"https://four.example/feed",
+	}
+	app.Preferences().SetStringList(sourcesKey, sources)
+	if err := saveCategories(app.Preferences(), []newsCategory{
+		{Name: "Engenharia", Sources: sources[:3]},
+		{Name: "Cloud", Sources: sources[:2]},
+		{Name: "Go & Dev", Sources: sources[:2]},
+	}); err != nil {
+		t.Fatalf("save categories: %v", err)
+	}
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+
+	categoryCard := view.categoryRows.Objects[0].(*fyne.Container)
+	categoryRows := categoryCard.Objects[1]
+	if got, want := categoryRows.MinSize().Height, float32(163); got != want {
+		t.Errorf("category group height = %v, want %v", got, want)
+	}
+	sourceCard := view.rows.Objects[0].(*fyne.Container)
+	sourceRows := sourceCard.Objects[1]
+	if got, want := sourceRows.MinSize().Height, float32(204); got != want {
+		t.Errorf("source group height = %v, want %v", got, want)
 	}
 }

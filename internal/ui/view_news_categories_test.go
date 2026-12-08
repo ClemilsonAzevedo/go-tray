@@ -47,7 +47,7 @@ func TestNewsCategorySelectionUpdatesRenderedArticles(t *testing.T) {
 	}
 }
 
-func TestCategorySelectionIndicatorUsesThemeAwareSurfaceWithoutChipHover(t *testing.T) {
+func TestCategorySelectionIndicatorAndChipHoverAreThemeAware(t *testing.T) {
 	app := test.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -59,8 +59,8 @@ func TestCategorySelectionIndicatorUsesThemeAwareSurfaceWithoutChipHover(t *test
 		selected.setHovered(true)
 		selectedColor := color.NRGBAModel.Convert(categoryChipSurfaceColor(variant, true)).(color.NRGBA)
 		unselectedColor := color.NRGBAModel.Convert(unselected.background.FillColor).(color.NRGBA)
-		if hoveredColor := color.NRGBAModel.Convert(selected.background.FillColor).(color.NRGBA); hoveredColor != (color.NRGBA{}) {
-			t.Errorf("hovered category chip for theme %v has visible surface %v, want transparent", variant, hoveredColor)
+		if hoveredColor := color.NRGBAModel.Convert(selected.background.FillColor).(color.NRGBA); !settingsColorsEqual(hoveredColor, settingsHoverColor(variant)) {
+			t.Errorf("hovered category chip for theme %v has surface %v, want shared hover color %v", variant, hoveredColor, settingsHoverColor(variant))
 		}
 		if selectedColor == unselectedColor || selectedColor.A == 0 {
 			t.Errorf("selection indicator for theme %v = %v, want a visible highlight distinct from %v", variant, selectedColor, unselectedColor)

@@ -44,21 +44,34 @@ const (
 )
 
 const (
-	typographyScreenTitleSizeName    fyne.ThemeSizeName = "lookNewsScreenTitle"
-	typographyArticleTitleSizeName   fyne.ThemeSizeName = "lookNewsArticleTitle"
-	typographyArticleSummarySizeName fyne.ThemeSizeName = "lookNewsArticleSummary"
-	typographyMetadataSizeName       fyne.ThemeSizeName = "lookNewsTypographyMetadata"
-	typographyStateSizeName          fyne.ThemeSizeName = "lookNewsTypographyState"
-	largerTextPreference                                = "larger-text"
-	largerTextScale                  float32            = 1.2
+	typographyScreenTitleSizeName      fyne.ThemeSizeName = "lookNewsScreenTitle"
+	typographySettingsTitleSizeName    fyne.ThemeSizeName = "lookNewsSettingsTitle"
+	typographySettingsHeadingSizeName  fyne.ThemeSizeName = "lookNewsSettingsHeading"
+	typographySettingsRowSizeName      fyne.ThemeSizeName = "lookNewsSettingsRow"
+	typographySettingsMetadataSizeName fyne.ThemeSizeName = "lookNewsSettingsMetadata"
+	typographyArticleTitleSizeName     fyne.ThemeSizeName = "lookNewsArticleTitle"
+	typographyArticleSummarySizeName   fyne.ThemeSizeName = "lookNewsArticleSummary"
+	typographyMetadataSizeName         fyne.ThemeSizeName = "lookNewsTypographyMetadata"
+	typographyStateSizeName            fyne.ThemeSizeName = "lookNewsTypographyState"
+	largerTextPreference                                  = "larger-text"
+	textSizePreference                                    = "text-size"
+	standardTextSize                                      = "standard"
+	largeTextSize                                         = "large"
+	largerTextSize                                        = "larger"
+	largerTextScale                    float32            = 1.2
+	largestTextScale                   float32            = 1.4
 )
 
 var (
-	typographyScreenTitle    = typographyRole{sizeName: typographyScreenTitleSizeName, size: 17, style: fyne.TextStyle{Bold: true}}
-	typographyArticleTitle   = typographyRole{sizeName: typographyArticleTitleSizeName, size: 13, style: fyne.TextStyle{Bold: true}}
-	typographyArticleSummary = typographyRole{sizeName: typographyArticleSummarySizeName, size: 11}
-	typographyMetadata       = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
-	typographyState          = typographyRole{sizeName: typographyStateSizeName, size: 12}
+	typographyScreenTitle      = typographyRole{sizeName: typographyScreenTitleSizeName, size: 17, style: fyne.TextStyle{Bold: true}}
+	typographySettingsTitle    = typographyRole{sizeName: typographySettingsTitleSizeName, size: 20, style: fyne.TextStyle{Bold: true}}
+	typographySettingsHeading  = typographyRole{sizeName: typographySettingsHeadingSizeName, size: 12}
+	typographySettingsRow      = typographyRole{sizeName: typographySettingsRowSizeName, size: 14}
+	typographySettingsMetadata = typographyRole{sizeName: typographySettingsMetadataSizeName, size: 13}
+	typographyArticleTitle     = typographyRole{sizeName: typographyArticleTitleSizeName, size: 13, style: fyne.TextStyle{Bold: true}}
+	typographyArticleSummary   = typographyRole{sizeName: typographyArticleSummarySizeName, size: 11}
+	typographyMetadata         = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
+	typographyState            = typographyRole{sizeName: typographyStateSizeName, size: 12}
 )
 
 // NewTheme returns the system-adaptive Fyne theme with slightly roomier spacing.
@@ -114,7 +127,7 @@ func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 	case theme.ColorNamePrimary:
 		return brandAccent(v)
 	case theme.ColorNameHover:
-		return brandAccentTint(v, 0x70)
+		return settingsHoverColor(v)
 	case theme.ColorNameFocus:
 		return brandAccentTint(v, 0x70)
 	case theme.ColorNameMenuBackground:
@@ -171,6 +184,14 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	switch n {
 	case typographyScreenTitleSizeName:
 		return typographySize(typographyScreenTitle)
+	case typographySettingsTitleSizeName:
+		return typographySize(typographySettingsTitle)
+	case typographySettingsHeadingSizeName:
+		return typographySize(typographySettingsHeading)
+	case typographySettingsRowSizeName:
+		return typographySize(typographySettingsRow)
+	case typographySettingsMetadataSizeName:
+		return typographySize(typographySettingsMetadata)
 	case typographyArticleTitleSizeName:
 		return typographySize(typographyArticleTitle)
 	case typographyArticleSummarySizeName:
@@ -194,10 +215,34 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 }
 
 func currentTypographyScale() float32 {
-	if app := fyne.CurrentApp(); app != nil && app.Preferences().Bool(largerTextPreference) {
-		return largerTextScale
+	return typographyScaleForApp(fyne.CurrentApp())
+}
+
+func typographyScaleForApp(app fyne.App) float32 {
+	if app == nil {
+		return 1
 	}
-	return 1
+	switch textSizePreferenceValue(app) {
+	case largeTextSize:
+		return largerTextScale
+	case largerTextSize:
+		return largestTextScale
+	default:
+		return 1
+	}
+}
+
+func textSizePreferenceValue(app fyne.App) string {
+	if app == nil {
+		return standardTextSize
+	}
+	if value := app.Preferences().String(textSizePreference); value == standardTextSize || value == largeTextSize || value == largerTextSize {
+		return value
+	}
+	if app.Preferences().Bool(largerTextPreference) {
+		return largeTextSize
+	}
+	return standardTextSize
 }
 
 func typographySize(role typographyRole) float32 {

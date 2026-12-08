@@ -2,6 +2,7 @@ package ui
 
 import (
 	"image/color"
+	"runtime"
 	"strings"
 	"testing"
 
@@ -14,24 +15,49 @@ import (
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/news"
 )
 
-func TestSettingsSourceRowsOnlyOfferRemoveAction(t *testing.T) {
+func TestSettingsSourceRowsOfferAccessibleDeleteActions(t *testing.T) {
 	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
-	sources := []string{"https://example.com/one.xml"}
+	sources := []string{"https://one.example/feed.xml"}
 	app.Preferences().SetStringList(sourcesKey, sources)
 
 	view := newSourcesView(app, nil, nil)
 	view.content(func() {}, func() {})
-	buttons, tappables := sourceRowActions(view.rows.Objects[1])
+	if row := findAccessibleSettingsObject(view.rows, "Editar fonte one.example"); row != nil {
+		t.Fatal("source list should not expose an edit action")
+	}
+	deleteButton := findAccessibleSettingsObject(view.rows, "Remover fonte one.example")
+	if deleteButton == nil {
+		t.Fatal("source list should expose an accessible delete action")
+	}
+	if label := findSettingsWidgetLabel(view.rows, "one.example"); label == nil {
+		t.Error("source row should display the hostname one.example")
+	}
+	buttons, tappables := sourceRowActions(deleteButton)
 	if got, want := tappables, 1; got != want {
-		t.Fatalf("source row actions = %d, want only the remove action", got)
+		t.Fatalf("source delete action taps = %d, want one", got)
 	}
 	if got, want := len(buttons), 1; got != want {
-		t.Fatalf("source row toolbar buttons = %d, want %d", got, want)
+		t.Errorf("source row exposes %d toolbar actions, want one delete action", got)
 	}
-	if got, symbol, fallback := buttons[0].icon.Resource.Name(), actionIcons[iconDelete].symbol, actionIcons[iconDelete].fallback.Name(); got != symbol+".png" && got != fallback {
-		t.Errorf("source row action icon = %q, want SF Symbol %q or SVG fallback %q", got, symbol+".png", fallback)
+}
+
+func findSettingsWidgetLabel(root fyne.CanvasObject, text string) *widget.Label {
+	if label, ok := root.(*widget.Label); ok && label.Text == text {
+		return label
 	}
+	switch object := root.(type) {
+	case *fyne.Container:
+		for _, child := range object.Objects {
+			if label := findSettingsWidgetLabel(child, text); label != nil {
+				return label
+			}
+		}
+	case *tappable:
+		return findSettingsWidgetLabel(object.content, text)
+	}
+	return nil
 }
 
 func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
@@ -42,21 +68,19 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	view.content(func() {}, func() {})
-	if view.title.TextSize != typographyScreenTitle.size || view.title.TextStyle != typographyScreenTitle.style {
-		t.Errorf("settings title typography = size %v, style %+v; want %+v", view.title.TextSize, view.title.TextStyle, typographyScreenTitle)
+	if view.title.TextSize != typographySettingsTitle.size || view.title.TextStyle != typographySettingsTitle.style {
+		t.Errorf("settings title typography = size %v, style %+v; want %+v", view.title.TextSize, view.title.TextStyle, typographySettingsTitle)
 	}
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		view.refreshTheme(variant)
 		assertActionIconResource(t, view.addButton.icon.Resource, iconAddFeed, variant)
+		assertActionIconResource(t, view.categoryAddButton.icon.Resource, iconAddFeed, variant)
 		assertActionIconResource(t, view.submitButton.icon.Resource, iconAddFeed, variant)
 		assertActionIconResource(t, view.cancelButton.icon.Resource, iconClose, variant)
 		assertActionIconResource(t, view.backButton.iconResource, iconBack, variant)
-
-		buttons, _ := sourceRowActions(view.rows.Objects[1])
-		if len(buttons) != 1 {
-			t.Fatalf("source row toolbar buttons for variant %v = %d, want one remove action", variant, len(buttons))
+		if got := view.backButton.backgroundColor(false, false); !settingsColorsEqual(got, color.Transparent) {
+			t.Errorf("back button resting background in %v = %v, want transparent", variant, got)
 		}
-		assertActionIconResource(t, buttons[0].icon.Resource, iconDelete, variant)
 	}
 }
 
@@ -71,8 +95,8 @@ func TestSettingsAddFeedActionUsesCompactAccessibleStyle(t *testing.T) {
 	if _, ok := action.(*widget.Button); ok {
 		t.Fatal("add-feed action should not use the oversized default button widget")
 	}
-	if got := action.MinSize().Height; got > 34 {
-		t.Errorf("add-feed action height = %v, want a compact row no taller than 34 points", got)
+	if got, want := action.MinSize().Height, float32(40); got != want {
+		t.Errorf("add-feed action height = %v, want a 40-point grouped row", got)
 	}
 	accessible, ok := action.(fyne.Accessible)
 	if !ok {
@@ -101,7 +125,7 @@ func TestSettingsSectionHeadingsFollowSemanticColorsAcrossVariants(t *testing.T)
 	}
 }
 
-func TestSettingsExitActionUsesSemanticErrorColor(t *testing.T) {
+func TestSettingsExitActionUsesForegroundColor(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -111,14 +135,14 @@ func TestSettingsExitActionUsesSemanticErrorColor(t *testing.T) {
 
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		view.refreshTheme(variant)
-		want := color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameError, variant)).(color.NRGBA)
+		want := color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameForeground, variant)).(color.NRGBA)
 		if got := color.NRGBAModel.Convert(view.exitButton.label.Color).(color.NRGBA); got != want {
-			t.Errorf("exit label color for variant %v = %v, want semantic error color %v", variant, got, want)
+			t.Errorf("exit label color for variant %v = %v, want neutral foreground color %v", variant, got, want)
 		}
 	}
 }
 
-func TestSettingsExitActionUsesSubtleSemanticHover(t *testing.T) {
+func TestSettingsExitActionUsesSubtleNeutralHover(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -128,17 +152,21 @@ func TestSettingsExitActionUsesSubtleSemanticHover(t *testing.T) {
 	view.exitButton.MouseIn(nil)
 	view.exitButton.animation.Tick(1)
 
-	want := color.NRGBAModel.Convert(systemColor(theme.ColorNameError)).(color.NRGBA)
-	want.A = 0x24
+	want := color.NRGBAModel.Convert(mixSettingsColors(
+		systemColor(theme.ColorNameInputBackground),
+		systemColor(theme.ColorNameForeground),
+		0.06,
+	)).(color.NRGBA)
 	if got := color.NRGBAModel.Convert(view.exitButton.background.FillColor).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
-		t.Errorf("exit hover color = %v, want subtle semantic error tint %v", got, want)
+		t.Errorf("exit hover color = %v, want subtle neutral tint %v", got, want)
 	}
 	view.exitButton.animation.Stop()
 
 	view.addButton.MouseIn(nil)
 	view.addButton.animation.Tick(1)
-	if got, want := color.NRGBAModel.Convert(view.addButton.background.FillColor).(color.NRGBA), color.NRGBAModel.Convert(cardHoverColor()).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
-		t.Errorf("regular settings action hover color = %v, want shared brand hover %v", got, want)
+	want = color.NRGBAModel.Convert(settingsHoverColor(currentThemeVariant())).(color.NRGBA)
+	if got := color.NRGBAModel.Convert(view.addButton.background.FillColor).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
+		t.Errorf("regular settings action hover color = %v, want shared neutral hover %v", got, want)
 	}
 	view.addButton.animation.Stop()
 }
@@ -261,39 +289,44 @@ func sourceRowActions(object fyne.CanvasObject) ([]*toolbarButton, int) {
 	return buttons, tappables
 }
 
-func TestSettingsSourceListUsesFlatRowsAndBottomDividers(t *testing.T) {
+func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
+	app.Preferences().SetBool(largerTextPreference, false)
+	app.Preferences().SetString(textSizePreference, standardTextSize)
 	app.Preferences().SetStringList(sourcesKey, []string{
-		"https://example.com/one.xml",
-		"https://example.com/two.xml",
+		"https://one.example/feed.xml",
+		"https://two.example/feed.xml",
 	})
+	app.Preferences().SetString(categoriesPreferenceKey, `[{"name":"Tecnologia","sources":["https://one.example/feed.xml"]}]`)
 
 	view := newSourcesView(app, nil, nil)
 	content := view.content(func() {}, func() {})
 	wantColor := color.NRGBAModel.Convert(lineColor()).(color.NRGBA)
-	for _, action := range []*settingsAction{view.addButton, view.textSizeButton, view.exitButton} {
-		if action.background.StrokeWidth != 0 {
-			t.Errorf("settings action %q has a persistent border of %v points", action.AccessibilityLabel(), action.background.StrokeWidth)
-		}
-		if _, _, _, alpha := action.background.FillColor.RGBA(); alpha != 0 {
-			t.Errorf("settings action %q has a persistent filled background", action.AccessibilityLabel())
-		}
+	if !hasRoundedSettingsSurface(view.rows) {
+		t.Fatal("source list should be placed inside a rounded group surface")
 	}
 	if containsSeparator(content) {
-		t.Error("settings content contains a separator above the add-feed area")
+		t.Error("settings content should use its themed canvas dividers, not default separators")
 	}
 
-	if got, want := len(view.rows.Objects), 3; got != want {
-		t.Fatalf("source list items = %d, want %d including the add-feed item", got, want)
+	if got, want := len(view.rows.Objects), 1; got != want {
+		t.Fatalf("source list card roots = %d, want one grouped card", got)
 	}
-	addFeedItem := view.rows.Objects[0]
-	if !containsCanvasObject(addFeedItem, view.addButton) {
-		t.Fatal("first source-list item does not contain the add-feed button")
+	group, ok := view.rows.Objects[0].(*fyne.Container)
+	if !ok || len(group.Objects) != 2 {
+		t.Fatal("source group should stack a background and its rows")
 	}
-
-	for i, row := range view.rows.Objects[1:] {
-		divider := sourceRowDivider(t, row)
+	rows, ok := group.Objects[1].(*fyne.Container)
+	if !ok || len(rows.Objects) != 5 {
+		t.Fatalf("source card rows = %#v, want two rows, dividers, and the add action", group.Objects[1])
+	}
+	for i, index := range []int{1, 3} {
+		divider, ok := rows.Objects[index].(*canvas.Rectangle)
+		if !ok {
+			t.Fatalf("source divider %d = %#v, want a themed canvas rectangle", i, rows.Objects[index])
+		}
 		if got := color.NRGBAModel.Convert(divider.FillColor).(color.NRGBA); got != wantColor {
 			t.Errorf("source divider %d color = %v, want %v", i, got, wantColor)
 		}
@@ -301,8 +334,107 @@ func TestSettingsSourceListUsesFlatRowsAndBottomDividers(t *testing.T) {
 			t.Errorf("source divider %d height = %v, want 1", i, got)
 		}
 	}
-	if got, want := view.addButton.MinSize().Height, float32(30); got != want {
-		t.Errorf("add-feed action height = %v, want compact %v-point row", got, want)
+	firstSource := findAccessibleSettingsObject(view.rows, "Remover fonte one.example")
+	addFeed := findAccessibleSettingsObject(view.rows, "Adicionar feed")
+	if firstSource == nil || addFeed == nil {
+		t.Fatal("source group should contain an accessible source row and add action")
+	}
+	if got, want := rows.Objects[0].MinSize().Height, float32(40); got != want {
+		t.Errorf("source row height = %v, want %v points", got, want)
+	}
+	if sourcePosition, sourceFound := canvasObjectPosition(view.rows, firstSource); !sourceFound {
+		t.Fatal("source row is missing from its group")
+	} else if addPosition, addFound := canvasObjectPosition(view.rows, addFeed); !addFound || addPosition >= sourcePosition {
+		t.Errorf("add-feed action position = %d (found=%v), source row position = %d; want add action before rows", addPosition, addFound, sourcePosition)
+	}
+	view.rows.Resize(fyne.NewSize(342, view.rows.MinSize().Height))
+	sourceLabel := findSettingsText(view.rows, "one.example")
+	if sourceLabel == nil {
+		t.Fatal("source group should contain the source hostname label")
+	}
+	labelParent := settingsLabelParent(view.rows, sourceLabel)
+	if labelParent == nil {
+		t.Fatal("source label should be inside a layout container")
+	}
+	if got, want := sourceLabel.Size().Width, labelParent.Size().Width; got != want {
+		t.Errorf("source label width = %v, want the available row width %v", got, want)
+	}
+	wantLabelY := (labelParent.Size().Height - sourceLabel.Size().Height) / 2
+	if got := sourceLabel.Position().Y; got != wantLabelY {
+		t.Errorf("source label vertical position = %v, want centered at %v", got, wantLabelY)
+	}
+	categoryLabel := findSettingsText(view.rows, "Tecnologia")
+	if categoryLabel == nil {
+		t.Fatal("source group should show the source's category summary")
+	}
+	sourceRow := rows.Objects[2]
+	categoryPosition, categoryFound := settingsObjectPosition(view.rows, categoryLabel)
+	rowPosition, rowFound := settingsObjectPosition(view.rows, sourceRow)
+	if !categoryFound || !rowFound {
+		t.Fatal("category summary and source row should both have a layout position")
+	}
+	categoryCenterY := categoryPosition.Y + categoryLabel.Size().Height/2
+	rowCenterY := rowPosition.Y + sourceRow.Size().Height/2
+	if categoryCenterY != rowCenterY {
+		t.Errorf("source category center Y = %v, want source row center Y %v", categoryCenterY, rowCenterY)
+	}
+	if got, want := view.addButton.MinSize().Height, float32(40); got != want {
+		t.Errorf("add-feed action height = %v, want 40-point grouped row", got)
+	}
+}
+
+func settingsObjectPosition(root, target fyne.CanvasObject) (fyne.Position, bool) {
+	if root == target {
+		return root.Position(), true
+	}
+	container, ok := root.(*fyne.Container)
+	if !ok {
+		return fyne.Position{}, false
+	}
+	for _, child := range container.Objects {
+		position, found := settingsObjectPosition(child, target)
+		if found {
+			return container.Position().Add(position), true
+		}
+	}
+	return fyne.Position{}, false
+}
+
+func settingsLabelParent(root, target fyne.CanvasObject) *fyne.Container {
+	container, ok := root.(*fyne.Container)
+	if !ok {
+		return nil
+	}
+	for _, child := range container.Objects {
+		if child == target {
+			return container
+		}
+		if parent := settingsLabelParent(child, target); parent != nil {
+			return parent
+		}
+	}
+	return nil
+}
+
+func TestSettingsExitActionShowsPlatformShortcut(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+
+	want := "Ctrl+Q"
+	if runtime.GOOS == "darwin" {
+		want = "⌘Q"
+	}
+	if got := view.exitButton.accessory.Text; got != want {
+		t.Errorf("exit shortcut label = %q, want %q for %s", got, want, runtime.GOOS)
+	}
+	if got, want := view.exitButton.MinSize().Height, float32(40); got < want || got > want+0.5 {
+		t.Errorf("exit action height = %v, want about %v points", got, want)
+	}
+	if got, want := view.exitButton.background.CornerRadius, float32(12); got != want {
+		t.Errorf("exit action corner radius = %v, want %v points", got, want)
 	}
 }
 
@@ -365,6 +497,51 @@ func TestSettingsAddFormKeepsEntryWidthDuringFeedValidation(t *testing.T) {
 	}
 	if busySubmitButtonWidth != submitButtonWidth {
 		t.Errorf("submit button width while validating = %v, want unchanged width %v", busySubmitButtonWidth, submitButtonWidth)
+	}
+}
+
+func TestSettingsAddFormInsetsAndVerticallyCentersControls(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	content := view.content(func() {}, func() {})
+	window := fyneTest.NewTempWindow(t, content)
+	window.Resize(fyne.NewSize(popoverWidth, popoverHeight))
+	window.Show()
+
+	view.showAddForm()
+	content.Resize(fyne.NewSize(popoverWidth, popoverHeight))
+	formPosition, found := settingsObjectPosition(view.rows, view.addForm)
+	if !found {
+		t.Fatal("add-feed form should be laid out inside the source card")
+	}
+	formSize := view.addForm.Size()
+	controls := []struct {
+		name   string
+		object fyne.CanvasObject
+	}{
+		{"entry", view.entry},
+		{"cancel", view.cancelButton},
+		{"submit", view.submitButton},
+	}
+	var centerY float32
+	for i, control := range controls {
+		position, found := settingsObjectPosition(view.rows, control.object)
+		if !found {
+			t.Fatalf("add-feed %s control should be laid out", control.name)
+		}
+		size := control.object.Size()
+		if position.X < formPosition.X+8 || position.X+size.Width > formPosition.X+formSize.Width-8 {
+			t.Errorf("add-feed %s control bounds = [%v, %v], want at least 8 points of horizontal inset within the form", control.name, position.X, position.X+size.Width)
+		}
+		controlCenterY := position.Y + size.Height/2
+		if i == 0 {
+			centerY = controlCenterY
+		} else if controlCenterY != centerY {
+			t.Errorf("add-feed %s center Y = %v, want the entry center Y %v", control.name, controlCenterY, centerY)
+		}
 	}
 }
 
@@ -440,38 +617,6 @@ func canvasObjectPosition(root, target fyne.CanvasObject) (int, bool) {
 	}
 	walk(root)
 	return foundPosition, foundPosition >= 0
-}
-
-func containsCanvasObject(object, target fyne.CanvasObject) bool {
-	if object == target {
-		return true
-	}
-	container, ok := object.(*fyne.Container)
-	if !ok {
-		return false
-	}
-	for _, child := range container.Objects {
-		if containsCanvasObject(child, target) {
-			return true
-		}
-	}
-	return false
-}
-
-func sourceRowDivider(t *testing.T, object fyne.CanvasObject) *canvas.Rectangle {
-	t.Helper()
-	row, ok := object.(*fyne.Container)
-	if !ok || len(row.Objects) != 2 {
-		t.Fatal("source row must contain its content and bottom divider")
-	}
-	if _, ok := row.Objects[0].(*canvas.Rectangle); ok {
-		t.Fatal("source row must not have its own surrounding border")
-	}
-	divider, ok := row.Objects[1].(*canvas.Rectangle)
-	if !ok {
-		t.Fatal("source row bottom divider is not a rectangle")
-	}
-	return divider
 }
 
 func containsSeparator(object fyne.CanvasObject) bool {

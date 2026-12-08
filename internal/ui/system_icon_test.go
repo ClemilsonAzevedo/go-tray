@@ -14,16 +14,17 @@ import (
 
 func TestActionIconsUseCanonicalSymbolsAndSemanticColors(t *testing.T) {
 	want := map[iconAction]iconDefinition{
-		iconRefresh:      {symbol: "arrow.clockwise", color: articleMetadataSecondaryColorName},
-		iconAddFeed:      {symbol: "plus", color: theme.ColorNamePrimary},
-		iconSettings:     {symbol: "gearshape", color: articleMetadataSecondaryColorName},
-		iconExternalLink: {symbol: "arrow.up.right", color: articleMetadataSecondaryColorName},
-		iconCopyLink:     {symbol: "doc.on.doc", color: articleMetadataSecondaryColorName},
-		iconReadState:    {symbol: "checkmark.circle", color: articleMetadataSecondaryColorName},
-		iconBack:         {symbol: "chevron.left", color: articleMetadataSecondaryColorName},
-		iconInfo:         {symbol: "info.circle", color: articleMetadataSecondaryColorName},
-		iconClose:        {symbol: "xmark", color: articleMetadataSecondaryColorName},
-		iconDelete:       {symbol: "trash", color: theme.ColorNameError},
+		iconRefresh:                 {symbol: "arrow.clockwise", color: articleMetadataSecondaryColorName},
+		iconAddFeed:                 {symbol: "plus", color: theme.ColorNamePrimary},
+		iconSettings:                {symbol: "gearshape", color: articleMetadataSecondaryColorName},
+		iconExternalLink:            {symbol: "arrow.up.right", color: articleMetadataSecondaryColorName},
+		iconCopyLink:                {symbol: "doc.on.doc", color: articleMetadataSecondaryColorName},
+		iconReadState:               {symbol: "checkmark.circle", color: articleMetadataSecondaryColorName},
+		iconBack:                    {symbol: "chevron.left", color: articleMetadataSecondaryColorName},
+		iconAction("chevron-right"): {symbol: "chevron.right", color: articleMetadataSecondaryColorName},
+		iconInfo:                    {symbol: "info.circle", color: articleMetadataSecondaryColorName},
+		iconClose:                   {symbol: "xmark", color: articleMetadataSecondaryColorName},
+		iconDelete:                  {symbol: "trash", color: theme.ColorNameError},
 	}
 	if len(actionIcons) != len(want) {
 		t.Fatalf("configured action symbols = %d, want the explicit set of %d", len(actionIcons), len(want))

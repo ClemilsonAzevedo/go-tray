@@ -10,9 +10,9 @@ import (
 )
 
 const (
-	categorySwitchWidth  float32 = 44
-	categorySwitchHeight float32 = 26
-	categorySwitchKnob   float32 = 22
+	categorySwitchWidth  float32 = 40
+	categorySwitchHeight float32 = 24
+	categorySwitchKnob   float32 = 20
 )
 
 type sourceCategorySwitch struct {

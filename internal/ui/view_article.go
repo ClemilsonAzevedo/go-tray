@@ -82,6 +82,7 @@ func articleRowForVariantWithCategories(
 		},
 		articleRowAccessibilityLabel(article, state.read, state.categoryNames),
 	)
+	tappable.setHoverColor(func() color.Color { return brandAccentTint(variant, 0x70) })
 	tappable.onHoverChange = state.setHovered
 	state.onReadStateChanged = func(read bool) {
 		tappable.setAccessibilityLabel(articleAccessibilityLabel(article, read))

@@ -238,7 +238,7 @@ func newCategoryChip(name string, selected bool, variant fyne.ThemeVariant, onTa
 	)
 	backgroundInset := container.New(layout.NewCustomPaddedLayout(2, 2, 2, 2), background)
 	chip := newTappable(container.NewStack(backgroundInset, content), background, onTapped, categoryChipAccessibilityLabel(name, selected))
-	chip.setHoverColor(func() color.Color { return color.Transparent })
+	chip.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
 	return chip
 }
 
