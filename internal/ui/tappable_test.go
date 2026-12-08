@@ -132,6 +132,7 @@ func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {
 	t.Cleanup(app.Quit)
 
 	button := newToolbarButton(iconForAction(iconRefresh, theme.VariantLight), false, nil)
+	button.motionReduced = func() bool { return false }
 	button.setIconFrames(refreshIconFrames())
 	button.content.Resize(fyne.NewSize(28, 28))
 	stack := button.content.(*fyne.Container).Objects[0].(*fyne.Container)
@@ -168,5 +169,28 @@ func TestToolbarButtonCentersIconAndAnimatesRefresh(t *testing.T) {
 	}
 	if got, want := button.icon.Resource.Name(), updatedIcon.Name(); got != want {
 		t.Errorf("restored icon = %q, want %q", got, want)
+	}
+}
+
+func TestToolbarButtonLoadingSkipsAnimationWithReducedMotion(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	icon := iconForAction(iconRefresh, theme.VariantLight)
+	button := newToolbarButton(icon, false, nil)
+	button.setIconFrames(refreshIconFrames())
+	button.motionReduced = func() bool { return true }
+
+	button.setLoading(true)
+	if button.enabled || !button.loading || button.iconAnimation != nil {
+		t.Fatal("reduced motion should disable the loading button without animating its icon")
+	}
+	if got := button.icon.Resource.Name(); got != icon.Name() {
+		t.Errorf("icon during reduced-motion loading = %q, want %q", got, icon.Name())
+	}
+
+	button.setLoading(false)
+	if !button.enabled || button.loading || button.iconAnimation != nil {
+		t.Fatal("finishing loading should enable the button without an icon animation")
 	}
 }
