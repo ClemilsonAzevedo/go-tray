@@ -437,10 +437,12 @@ func TestSettingsTextSizeKeepsPopoverSizeFixed(t *testing.T) {
 	window.SetFixedSize(true)
 	window.Show()
 	want := fyne.NewSize(popoverWidth, popoverHeight)
-
 	for _, size := range []string{largeTextSize, largerTextSize, standardTextSize} {
 		view.setTextSize(size)
 		view.refreshTypography()
+		if got := content.MinSize().Width; got > popoverWidth {
+			t.Errorf("popover content minimum width for text size %q = %v, want at most %v", size, got, popoverWidth)
+		}
 		if got := window.Canvas().Size(); got != want {
 			t.Errorf("popover size for text size %q = %v, want fixed size %v", size, got, want)
 		}

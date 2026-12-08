@@ -273,11 +273,12 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	sourcesSection := settingsSection(v.heading, v.rows)
 	categoriesSection := settingsSection(v.categoryHeading, v.categoryRows)
 	textSizeLabel := labelWithTypography("Tamanho do texto", fyne.TextAlignLeading, typographySettingsRow)
+	textSizeLabel.Wrapping = fyne.TextWrapWord
 	textSizeRow := container.NewBorder(nil, nil, nil, v.textSizeSelector,
 		textSizeLabel,
 	)
 	textSizeCard := categoryCard(
-		container.New(layout.NewCustomPaddedLayout(7, 7, 14, 14), settingsFixedHeightRow(textSizeRow, 30)),
+		container.New(layout.NewCustomPaddedLayout(7, 7, 14, 14), textSizeRow),
 		variant,
 	).(*fyne.Container)
 	v.accessibilityCard = textSizeCard.Objects[0].(*canvas.Rectangle)
