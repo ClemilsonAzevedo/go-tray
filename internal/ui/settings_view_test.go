@@ -149,8 +149,8 @@ func TestSettingsExitActionUsesSubtleNeutralHover(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	view.content(func() {}, func() {})
+	view.exitButton.motionReduced = func() bool { return true }
 	view.exitButton.MouseIn(nil)
-	view.exitButton.animation.Tick(1)
 
 	want := color.NRGBAModel.Convert(mixSettingsColors(
 		systemColor(theme.ColorNameInputBackground),
@@ -160,15 +160,13 @@ func TestSettingsExitActionUsesSubtleNeutralHover(t *testing.T) {
 	if got := color.NRGBAModel.Convert(view.exitButton.background.FillColor).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
 		t.Errorf("exit hover color = %v, want subtle neutral tint %v", got, want)
 	}
-	view.exitButton.animation.Stop()
 
+	view.addButton.motionReduced = func() bool { return true }
 	view.addButton.MouseIn(nil)
-	view.addButton.animation.Tick(1)
 	want = color.NRGBAModel.Convert(settingsHoverColor(currentThemeVariant())).(color.NRGBA)
 	if got := color.NRGBAModel.Convert(view.addButton.background.FillColor).(color.NRGBA); !colorsNearlyEqual(got, want, 4) {
 		t.Errorf("regular settings action hover color = %v, want shared neutral hover %v", got, want)
 	}
-	view.addButton.animation.Stop()
 }
 
 func colorsNearlyEqual(first, second color.NRGBA, tolerance int) bool {
