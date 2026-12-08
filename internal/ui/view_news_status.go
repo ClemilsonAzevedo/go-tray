@@ -61,8 +61,8 @@ func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeC
 		)
 		stateObjects = append(stateObjects, container.NewCenter(button))
 	}
-	state := container.New(layout.NewCustomPaddedVBoxLayout(12), stateObjects...)
-	v.list.Objects = []fyne.CanvasObject{container.New(layout.NewCustomPaddedLayout(24, 16, 24, 24), state)}
+	state := container.New(layout.NewCustomPaddedVBoxLayout(designSpaceRoomy), stateObjects...)
+	v.list.Objects = []fyne.CanvasObject{container.New(layout.NewCustomPaddedLayout(designSpaceContent, designSpacePage, designSpaceContent, designSpaceContent), state)}
 	v.messageColorName = colorName
 	v.list.Refresh()
 }
@@ -78,7 +78,7 @@ func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject
 		button := newAccessibleActionButton("Tentar novamente", iconForAction(iconRefresh, variant), retry)
 		objects = append(objects, container.NewCenter(button))
 	}
-	return container.New(layout.NewCustomPaddedVBoxLayout(8), objects...)
+	return container.New(layout.NewCustomPaddedVBoxLayout(designSpaceLarge), objects...)
 }
 
 func (v *newsView) openArticle(rawURL string) {

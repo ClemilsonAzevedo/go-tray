@@ -102,7 +102,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 
 	variant := a.Settings().ThemeVariant()
 	view.categorySegmentLayout.indicator = canvas.NewRectangle(categoryChipSurfaceColor(variant, true))
-	view.categorySegmentLayout.indicator.CornerRadius = 7
+	view.categorySegmentLayout.indicator.CornerRadius = designRadiusChip
 	view.refreshAction = view.refresh
 	view.refreshButton = newToolbarButton(
 		iconForAction(iconRefresh, variant),
@@ -134,20 +134,20 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 	view.settingsButton.setHoverColor(func() color.Color { return settingsHoverColor(currentThemeVariant()) })
 	view.brandIcon = widget.NewIcon(themeIcon(a.Settings().ThemeVariant(), icEyeLight, icEye))
 	brand := container.New(
-		layout.NewCustomPaddedHBoxLayout(6),
+		layout.NewCustomPaddedHBoxLayout(designSpaceMedium),
 		container.New(
-			layout.NewCustomPaddedLayout(4, 0, 0, 0),
+			layout.NewCustomPaddedLayout(designSpaceSmall, 0, 0, 0),
 			container.NewGridWrap(fyne.NewSize(20, 20), view.brandIcon),
 		),
 		view.title,
 	)
 	actions := container.New(
-		layout.NewCustomPaddedHBoxLayout(8),
+		layout.NewCustomPaddedHBoxLayout(designSpaceLarge),
 		view.refreshButton,
 		view.settingsButton,
 	)
 	mainHeader := container.New(
-		layout.NewCustomPaddedLayout(8, 8, 14, 14),
+		layout.NewCustomPaddedLayout(designSpaceLarge, designSpaceLarge, designSpaceSection, designSpaceSection),
 		container.New(layout.NewCustomPaddedHBoxLayout(0), brand, layout.NewSpacer(), actions),
 	)
 	view.rebuildCategoryChips()
@@ -156,7 +156,7 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 	view.categorySelectorScroll = selectorScroll
 	header := container.NewVBox(
 		mainHeader,
-		container.New(layout.NewCustomPaddedLayout(0, 6, 16, 16), categorySelector),
+		container.New(layout.NewCustomPaddedLayout(0, designSpaceMedium, designSpacePage, designSpacePage), categorySelector),
 	)
 
 	view.footerDot = metadataText("·", typographyMetadata, statusMetadataColorName)
@@ -169,9 +169,9 @@ func newNewsContent(a fyne.App, client news.Service, onTrayStateChanged func(Tra
 	view.infoButton.setTransparentRestingBackground()
 	view.infoButton.setHoverColor(func() color.Color { return settingsHoverColor(currentThemeVariant()) })
 	footer := container.New(
-		layout.NewCustomPaddedLayout(6, 6, 14, 14),
+		layout.NewCustomPaddedLayout(designSpaceMedium, designSpaceMedium, designSpaceSection, designSpaceSection),
 		container.New(
-			layout.NewCustomPaddedHBoxLayout(10),
+			layout.NewCustomPaddedHBoxLayout(designSpaceWide),
 			view.count,
 			view.footerDot,
 			view.updated,

@@ -58,8 +58,8 @@ func (v *newsView) rebuildCategoryChipsForVariant(variant fyne.ThemeVariant) {
 
 func newCategorySelector(chips *fyne.Container, variant fyne.ThemeVariant) (fyne.CanvasObject, *canvas.Rectangle, *container.Scroll) {
 	background := canvas.NewRectangle(categorySelectorTrackColor(variant))
-	background.CornerRadius = 12
-	scroll := container.NewHScroll(container.New(layout.NewCustomPaddedLayout(3, 3, 3, 3), chips))
+	background.CornerRadius = designRadiusSurface
+	scroll := container.NewHScroll(container.New(layout.NewCustomPaddedLayout(designSpaceTiny, designSpaceTiny, designSpaceTiny, designSpaceTiny), chips))
 	themedScroll := container.NewThemeOverride(scroll, categoryScrollTheme{Theme: theme.Current()})
 	selector := container.New(&categorySelectorLayout{}, background, themedScroll)
 	return selector, background, scroll
@@ -231,12 +231,12 @@ func newCategoryChip(name string, selected bool, variant fyne.ThemeVariant, onTa
 	text.Alignment = fyne.TextAlignCenter
 	applyTypography(text, typographyState)
 	background := canvas.NewRectangle(color.Transparent)
-	background.CornerRadius = 7
+	background.CornerRadius = designRadiusChip
 	content := container.New(
-		layout.NewCustomPaddedLayout(4, 4, 8, 8),
+		layout.NewCustomPaddedLayout(designSpaceSmall, designSpaceSmall, designSpaceLarge, designSpaceLarge),
 		text,
 	)
-	backgroundInset := container.New(layout.NewCustomPaddedLayout(2, 2, 2, 2), background)
+	backgroundInset := container.New(layout.NewCustomPaddedLayout(designSpaceInset, designSpaceInset, designSpaceInset, designSpaceInset), background)
 	chip := newTappable(container.NewStack(backgroundInset, content), background, onTapped, categoryChipAccessibilityLabel(name, selected))
 	chip.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
 	return chip

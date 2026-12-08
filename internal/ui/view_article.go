@@ -14,13 +14,13 @@ import (
 )
 
 const (
-	articleListHorizontalPadding = 6
-	articleRowHorizontalPadding  = 10
-	articleRowVerticalPadding    = 8
+	articleListHorizontalPadding = designSpaceMedium
+	articleRowHorizontalPadding  = designSpaceWide
+	articleRowVerticalPadding    = designSpaceLarge
 	articleFieldLineCount        = 2
 	articleExternalIconSize      = 14
 	articleExternalIconSpacing   = 4
-	articleHeaderSpacing         = 6
+	articleHeaderSpacing         = designSpaceMedium
 	articleMetadataDotSize       = 2.5
 )
 

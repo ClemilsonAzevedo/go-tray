@@ -14,12 +14,12 @@ import (
 )
 
 const (
-	settingsActionVerticalPadding   float32 = 12
-	settingsActionHorizontalPadding float32 = 14
+	settingsActionVerticalPadding   float32 = designSpaceRoomy
+	settingsActionHorizontalPadding float32 = designSpaceSection
 	settingsActionIconSize          float32 = 20
 	settingsListRowHeight           float32 = 40
-	settingsSectionSpacing          float32 = 6
-	settingsGroupSpacing            float32 = 14
+	settingsSectionSpacing          float32 = designSpaceMedium
+	settingsGroupSpacing            float32 = designSpaceSection
 )
 
 func settingsSection(heading, content fyne.CanvasObject) *fyne.Container {
@@ -123,10 +123,10 @@ func newSettingsActionWithTrailing(label, trailing string, icon fyne.Resource, l
 
 func newSettingsActionWithTrailingAlignment(label, trailing string, icon fyne.Resource, labelColor fyne.ThemeColorName, hasSurface, alignLeading bool, onTap func()) *settingsAction {
 	background := canvas.NewRectangle(color.Transparent)
-	background.CornerRadius = 8
+	background.CornerRadius = designRadiusControl
 	verticalPadding := settingsActionVerticalPadding
 	if hasSurface {
-		background.CornerRadius = 12
+		background.CornerRadius = designRadiusSurface
 		background.FillColor = settingsSurfaceColor(currentThemeVariant())
 	}
 
@@ -151,7 +151,7 @@ func newSettingsActionWithTrailingAlignment(label, trailing string, icon fyne.Re
 		action.accessory = canvas.NewText(trailing, systemColor(theme.ColorNameDisabled))
 		applyTypography(action.accessory, typographySettingsMetadata)
 	}
-	centeredContent := container.New(layout.NewCustomPaddedHBoxLayout(10), centeredObjects...)
+	centeredContent := container.New(layout.NewCustomPaddedHBoxLayout(designSpaceWide), centeredObjects...)
 	var row fyne.CanvasObject
 	if alignLeading {
 		rowContent := container.NewBorder(nil, nil, centeredContent, action.accessory)
@@ -164,7 +164,7 @@ func newSettingsActionWithTrailingAlignment(label, trailing string, icon fyne.Re
 		if action.accessory != nil {
 			rowObjects = append(rowObjects, action.accessory)
 		}
-		trailingRow := container.New(layout.NewCustomPaddedHBoxLayout(10), rowObjects...)
+		trailingRow := container.New(layout.NewCustomPaddedHBoxLayout(designSpaceWide), rowObjects...)
 		trailingRow = container.New(
 			layout.NewCustomPaddedLayout(
 				verticalPadding,
@@ -284,8 +284,8 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, onBack, "Voltar às notícias")
 	styleSettingsToolbarButton(v.backButton, variant)
 	header := container.New(
-		layout.NewCustomPaddedLayout(16, 16, 18, 18),
-		container.New(layout.NewCustomPaddedHBoxLayout(10), v.backButton, v.title),
+		layout.NewCustomPaddedLayout(designSpacePage, designSpacePage, designSpaceSpacious, designSpaceSpacious),
+		container.New(layout.NewCustomPaddedHBoxLayout(designSpaceWide), v.backButton, v.title),
 	)
 
 	sourcesSection := settingsSection(v.heading, v.rows)
@@ -296,7 +296,7 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 		textSizeLabel,
 	)
 	textSizeCard := categoryCard(
-		container.New(layout.NewCustomPaddedLayout(7, 7, 14, 14), textSizeRow),
+		container.New(layout.NewCustomPaddedLayout(7, 7, designSpaceSection, designSpaceSection), textSizeRow),
 		variant,
 	).(*fyne.Container)
 	v.accessibilityCard = textSizeCard.Objects[0].(*canvas.Rectangle)
@@ -307,12 +307,12 @@ func (v *sourcesView) content(onBack, onQuit func()) fyne.CanvasObject {
 		categoriesSection,
 		sourcesSection,
 	)
-	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(14, 4, 0, 0), section))
+	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(designSpaceSection, designSpaceSmall, 0, 0), section))
 
 	v.exitButton = newSettingsActionWithTrailingAlignment(
 		"Sair do Look News", settingsQuitShortcut(), nil, theme.ColorNameForeground, true, true, onQuit,
 	)
-	footer := container.New(layout.NewCustomPaddedLayout(0, 18, 18, 18), v.exitButton)
+	footer := container.New(layout.NewCustomPaddedLayout(0, designSpaceSpacious, designSpaceSpacious, designSpaceSpacious), v.exitButton)
 
 	v.rebuildSources()
 	v.rebuildCategoriesForVariant(variant)
@@ -397,14 +397,6 @@ func (v *sourcesView) setTextSize(value string) {
 	if previous != value {
 		refreshApplicationCanvases(v.app)
 	}
-}
-
-func (v *sourcesView) setLargerText(enabled bool) {
-	value := standardTextSize
-	if enabled {
-		value = largeTextSize
-	}
-	v.setTextSize(value)
 }
 
 func (v *sourcesView) refreshTypography() {

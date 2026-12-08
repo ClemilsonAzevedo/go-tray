@@ -42,8 +42,8 @@ func (categorySourceRowLayout) Layout(objects []fyne.CanvasObject, size fyne.Siz
 	}
 
 	const (
-		columnGap   float32 = 8
-		verticalGap float32 = -14
+		columnGap   float32 = designSpaceLarge
+		verticalGap float32 = -designSpaceSection
 	)
 	nameLabel, sourceLabel, sourceSwitch := objects[0], objects[1], objects[2]
 	switchSize := sourceSwitch.MinSize()
@@ -70,8 +70,8 @@ func (categorySourceRowLayout) MinSize(objects []fyne.CanvasObject) fyne.Size {
 		return fyne.NewSize(0, 0)
 	}
 	const (
-		columnGap        float32 = 8
-		verticalGap      float32 = -14
+		columnGap        float32 = designSpaceLarge
+		verticalGap      float32 = -designSpaceSection
 		minimumTextWidth float32 = 32
 	)
 	nameSize, sourceSize, switchSize := objects[0].MinSize(), objects[1].MinSize(), objects[2].MinSize()
@@ -146,8 +146,8 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	v.backButton = newToolbarButton(iconForAction(iconBack, variant), false, v.onBack, "Voltar às categorias")
 	styleSettingsToolbarButton(v.backButton, variant)
 	header := container.New(
-		layout.NewCustomPaddedLayout(8, 8, 14, 14),
-		container.New(layout.NewCustomPaddedHBoxLayout(10), v.backButton, title),
+		layout.NewCustomPaddedLayout(designSpaceLarge, designSpaceLarge, designSpaceSection, designSpaceSection),
+		container.New(layout.NewCustomPaddedHBoxLayout(designSpaceWide), v.backButton, title),
 	)
 
 	nameHeading := categorySectionHeading("Nome", variant)
@@ -158,14 +158,14 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	v.rebuildSourceRows(variant)
 	sourceCard := categoryCard(v.sourceRows, variant)
 	bodyContent := container.New(
-		layout.NewCustomPaddedVBoxLayout(8),
+		layout.NewCustomPaddedVBoxLayout(designSpaceLarge),
 		nameHeading,
 		nameField,
 		sourcesHeading,
 		sourceCard,
 		v.status,
 	)
-	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 14, 14), bodyContent))
+	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(designSpaceSmall, designSpaceSmall, designSpaceSection, designSpaceSection), bodyContent))
 
 	v.saveButton = newSettingsActionWithTrailing("Salvar categoria", "", nil, theme.ColorNameForeground, true, v.save)
 	var actions fyne.CanvasObject
@@ -176,7 +176,7 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 		actions = container.NewGridWithColumns(2, v.deleteButton, v.saveButton)
 	}
 	footer := container.New(
-		layout.NewCustomPaddedLayout(14, 14, 14, 14),
+		layout.NewCustomPaddedLayout(designSpaceSection, designSpaceSection, designSpaceSection, designSpaceSection),
 		actions,
 	)
 	return container.NewBorder(header, footer, nil, nil, body)
@@ -285,7 +285,7 @@ func categorySectionHeading(text string, variant fyne.ThemeVariant) *canvas.Text
 
 func categoryCard(content fyne.CanvasObject, variant fyne.ThemeVariant) fyne.CanvasObject {
 	background := canvas.NewRectangle(settingsSurfaceColor(variant))
-	background.CornerRadius = 12
+	background.CornerRadius = designRadiusSurface
 	return container.NewStack(background, content)
 }
 
@@ -312,7 +312,7 @@ func (v *sourcesView) rebuildCategoriesForVariant(variant fyne.ThemeVariant) {
 	}
 	rows.Add(settingsListRow(v.categoryAddButton))
 	background := canvas.NewRectangle(settingsSurfaceColor(variant))
-	background.CornerRadius = 12
+	background.CornerRadius = designRadiusSurface
 	v.categoryRows.Objects = []fyne.CanvasObject{container.NewStack(background, rows)}
 	v.categoryRows.Refresh()
 }
@@ -329,20 +329,20 @@ func (v *sourcesView) categoryRow(category newsCategory, variant fyne.ThemeVaria
 	chevronImage.FillMode = canvas.ImageFillContain
 	icon := container.NewGridWrap(fyne.NewSize(18, 18), chevronImage)
 	trailingContent := container.New(
-		layout.NewCustomPaddedHBoxLayout(10),
+		layout.NewCustomPaddedHBoxLayout(designSpaceWide),
 		settingsFixedHeightRow(container.NewCenter(count), settingsListRowHeight),
 		settingsFixedHeightRow(container.NewCenter(icon), settingsListRowHeight),
 	)
-	trailing := container.New(layout.NewCustomPaddedLayout(0, 0, 0, 14), trailingContent)
+	trailing := container.New(layout.NewCustomPaddedLayout(0, 0, 0, designSpaceSection), trailingContent)
 	content := container.NewBorder(
 		nil,
 		nil,
 		nil,
 		trailing,
-		container.New(layout.NewCustomPaddedLayout(0, 0, 14, 14), name),
+		container.New(layout.NewCustomPaddedLayout(0, 0, designSpaceSection, designSpaceSection), name),
 	)
 	background := canvas.NewRectangle(color.Transparent)
-	background.CornerRadius = 8
+	background.CornerRadius = designRadiusControl
 	row := newTappable(
 		container.NewStack(background, content), background, func() {
 			v.openCategoryEditor(category, false)

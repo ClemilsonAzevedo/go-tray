@@ -203,13 +203,13 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	case theme.SizeNameText:
 		return 14 * currentTypographyScale()
 	case theme.SizeNamePadding:
-		return 6
+		return designSpaceMedium
 	case theme.SizeNameInnerPadding:
-		return 8
+		return designSpaceLarge
 	case theme.SizeNameInlineIcon:
 		return 22
 	case theme.SizeNameMenuRadius:
-		return 8
+		return designRadiusControl
 	}
 	return theme.DefaultTheme().Size(n)
 }

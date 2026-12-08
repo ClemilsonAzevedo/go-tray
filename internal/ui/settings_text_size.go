@@ -12,10 +12,10 @@ import (
 )
 
 const (
-	settingsTextSizeSegmentHorizontalPadding float32 = 10
+	settingsTextSizeSegmentHorizontalPadding float32 = designSpaceWide
 	settingsTextSizeSegmentVerticalPadding   float32 = 5
-	settingsTextSizeSegmentGap               float32 = 2
-	settingsTextSizeTrackInset               float32 = 2
+	settingsTextSizeSegmentGap                       = designSpaceInset
+	settingsTextSizeTrackInset                       = designSpaceInset
 )
 
 var textSizeOptions = []struct {
@@ -50,13 +50,13 @@ func newSettingsTextSizeSelector(app fyne.App, selected string, onSelected func(
 		onSelected: onSelected,
 		track:      canvas.NewRectangle(color.Transparent),
 	}
-	selector.track.CornerRadius = 9
+	selector.track.CornerRadius = designRadiusSelector
 
 	for _, option := range textSizeOptions {
 		label := canvas.NewText(option.label, systemColor(theme.ColorNameForeground))
 		applyTypography(label, typographyState)
 		background := canvas.NewRectangle(color.Transparent)
-		background.CornerRadius = 7
+		background.CornerRadius = designRadiusChip
 		segment := &settingsTextSizeSegment{
 			value:      option.value,
 			label:      label,

@@ -91,9 +91,9 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 		if categoryLabel != nil {
 			trailingObjects = append([]fyne.CanvasObject{categoryLabel}, trailingObjects...)
 		}
-		trailing := container.New(layout.NewCustomPaddedHBoxLayout(10), trailingObjects...)
+		trailing := container.New(layout.NewCustomPaddedHBoxLayout(designSpaceWide), trailingObjects...)
 		labelCell := container.New(
-			layout.NewCustomPaddedLayout(0, 0, 14, 14),
+			layout.NewCustomPaddedLayout(0, 0, designSpaceSection, designSpaceSection),
 			container.New(settingsSourceLabelLayout{}, label),
 		)
 		rowContent := container.NewBorder(nil, nil, nil, trailing, labelCell)
