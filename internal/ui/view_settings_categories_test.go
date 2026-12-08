@@ -42,7 +42,7 @@ func TestCategoryEditorSavesSelectedSources(t *testing.T) {
 	}
 }
 
-func TestCategoryEditorActionsUseStandardButtonImportance(t *testing.T) {
+func TestCategoryEditorActionsMatchExitButtonStyle(t *testing.T) {
 	app := test.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -58,14 +58,72 @@ func TestCategoryEditorActionsUseStandardButtonImportance(t *testing.T) {
 		func(string) {},
 	)
 	editor.content(app.Settings().ThemeVariant())
+	settings := newSourcesView(app, nil, nil)
+	settings.content(func() {}, func() {})
 
-	for name, button := range map[string]*widget.Button{
-		"Excluir":          editor.deleteButton,
-		"Salvar categoria": editor.saveButton,
+	for name, object := range map[string]fyne.CanvasObject{
+		"delete": editor.deleteButton,
+		"save":   editor.saveButton,
 	} {
-		if button.Importance != widget.MediumImportance {
-			t.Errorf("%s button importance = %v, want standard importance", name, button.Importance)
+		action, ok := object.(*settingsAction)
+		if !ok {
+			t.Fatalf("%s action type = %T, want the same neutral settings action as exit", name, object)
 		}
+		if action.labelColor != theme.ColorNameForeground || !action.hasSurface {
+			t.Errorf("%s action style = foreground %q, surface %t; want foreground text on the exit-button surface", name, action.labelColor, action.hasSurface)
+		}
+		if !settingsColorsEqual(action.tappable.restColor, settings.exitButton.tappable.restColor) {
+			t.Errorf("%s resting surface = %v, want exit-button surface %v", name, action.tappable.restColor, settings.exitButton.tappable.restColor)
+		}
+		if !settingsColorsEqual(action.tappable.hoverColor(), settings.exitButton.tappable.hoverColor()) {
+			t.Errorf("%s hover color = %v, want exit-button hover %v", name, action.tappable.hoverColor(), settings.exitButton.tappable.hoverColor())
+		}
+	}
+}
+
+func TestCategoryEditorActionButtonsFillFooterWidth(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	for _, isNew := range []bool{false, true} {
+		t.Run(map[bool]string{false: "existing category", true: "new category"}[isNew], func(t *testing.T) {
+			category := newsCategory{Name: "Cloud"}
+			if isNew {
+				category = newsCategory{}
+			}
+			editor := newCategoryEditorView(
+				app,
+				category,
+				isNew,
+				nil,
+				nil,
+				func() {},
+				func(newsCategory) {},
+				func(string) {},
+			)
+			content := editor.content(theme.VariantLight)
+			content.Resize(fyne.NewSize(popoverWidth, popoverHeight))
+
+			if isNew {
+				if got, want := editor.saveButton.Size().Width, popoverWidth-float32(28); got != want {
+					t.Errorf("new-category save button width = %v, want full footer width %v", got, want)
+				}
+				return
+			}
+
+			if got, want := editor.saveButton.Size().Width, editor.deleteButton.Size().Width; got != want {
+				t.Errorf("edit action widths = save %v and delete %v, want equal halves", got, want)
+			}
+			deletePosition, deleteFound := settingsObjectPosition(content, editor.deleteButton)
+			savePosition, saveFound := settingsObjectPosition(content, editor.saveButton)
+			if !deleteFound || !saveFound {
+				t.Fatal("edit footer should contain both action buttons")
+			}
+			if deletePosition.X >= savePosition.X {
+				t.Errorf("delete button starts at %v, want it before save at %v", deletePosition.X, savePosition.X)
+			}
+		})
 	}
 }
 

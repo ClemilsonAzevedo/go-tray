@@ -25,8 +25,8 @@ type categoryEditorView struct {
 	sourceOrder    []string
 	sourceURLs     map[string]string
 	sourceSwitches map[string]*sourceCategorySwitch
-	deleteButton   *widget.Button
-	saveButton     *widget.Button
+	deleteButton   *settingsAction
+	saveButton     *settingsAction
 	backButton     *toolbarButton
 	categories     []newsCategory
 	onBack         func()
@@ -167,16 +167,17 @@ func (v *categoryEditorView) content(variant fyne.ThemeVariant) fyne.CanvasObjec
 	)
 	body := container.NewVScroll(container.New(layout.NewCustomPaddedLayout(4, 4, 14, 14), bodyContent))
 
-	v.deleteButton = widget.NewButton("Excluir", func() { v.delete() })
-	v.deleteButton.Importance = widget.MediumImportance
+	v.saveButton = newSettingsActionWithTrailing("Salvar categoria", "", nil, theme.ColorNameForeground, true, v.save)
+	var actions fyne.CanvasObject
 	if v.isNew {
-		v.deleteButton.Hide()
+		actions = container.NewStack(v.saveButton)
+	} else {
+		v.deleteButton = newSettingsActionWithTrailing("Excluir", "", nil, theme.ColorNameForeground, true, v.delete)
+		actions = container.NewGridWithColumns(2, v.deleteButton, v.saveButton)
 	}
-	v.saveButton = widget.NewButton("Salvar categoria", v.save)
-	v.saveButton.Importance = widget.MediumImportance
 	footer := container.New(
 		layout.NewCustomPaddedLayout(14, 14, 14, 14),
-		container.NewHBox(v.deleteButton, layout.NewSpacer(), v.saveButton),
+		actions,
 	)
 	return container.NewBorder(header, footer, nil, nil, body)
 }
