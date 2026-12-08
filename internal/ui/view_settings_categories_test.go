@@ -184,6 +184,24 @@ func TestCategorySourceDescriptionShowsNameAndURLOnce(t *testing.T) {
 	})
 }
 
+func TestCategorySourceDescriptionUsesArticleNameWhenSourceURLIsMissing(t *testing.T) {
+	app := test.NewApp()
+	t.Cleanup(app.Quit)
+
+	const sourceURL = "https://godaily.com/feed.xml"
+	if err := saveArticleSnapshot(app.Preferences(), articleSnapshot{Articles: []news.Article{{
+		Source: "GODAILY",
+		Link:   "https://godaily.com/articles/go-release",
+	}}}); err != nil {
+		t.Fatalf("save article snapshot: %v", err)
+	}
+
+	name, source := categorySourceDescription(app, sourceURL)
+	if name != "GODAILY" || source != sourceURL {
+		t.Errorf("source description = (%q, %q), want (%q, %q)", name, source, "GODAILY", sourceURL)
+	}
+}
+
 func TestCategorySourceSwitchUsesCompactDimensions(t *testing.T) {
 	switchView := newSourceCategorySwitch("Cloud", "AWS Architecture Blog", false, nil)
 	if got, want := switchView.MinSize(), fyne.NewSize(40, 24); got != want {
