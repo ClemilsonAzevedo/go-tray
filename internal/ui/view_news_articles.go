@@ -39,9 +39,11 @@ func (v *newsView) showArticlesForVariantWithRefresh(articles []news.Article, va
 	background := systemColorForVariant(theme.ColorNameBackground, variant)
 	var entryAnimationFlags []bool
 	var categories []newsCategory
+	var categoryIndex categoryArticleIndex
 	if v.app != nil {
 		entryAnimationFlags = articleEntryFlags(articles, v.rendered, articleEntryMaxAnimatedArticles)
 		categories = loadCategories(v.app.Preferences())
+		categoryIndex = newCategoryArticleIndex(categories)
 	}
 	if v.statusIsError {
 		objects = append(objects, cacheErrorNotice(variant, v.refreshAction))
@@ -51,7 +53,7 @@ func (v *newsView) showArticlesForVariantWithRefresh(articles []news.Article, va
 			article,
 			v.openArticle,
 			variant,
-			categoryNamesForArticle(categories, article),
+			categoryIndex.namesForArticle(article),
 			func(bool) { v.publishTrayState() },
 			v.showCopyFeedback,
 		)

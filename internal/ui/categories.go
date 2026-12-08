@@ -2,6 +2,7 @@ package ui
 
 import (
 	"encoding/json"
+	"net"
 	"net/url"
 	"slices"
 	"strconv"
@@ -61,16 +62,76 @@ func categoryNamesForSource(categories []newsCategory, sourceURL string) []strin
 }
 
 func categoryNamesForArticle(categories []newsCategory, article news.Article) []string {
-	names := make([]string, 0, len(categories))
+	return newCategoryArticleIndex(categories).namesForArticle(article)
+}
+
+type categoryArticleIndex struct {
+	sourceURLKeys    map[string]string
+	categoriesByURL  map[string][]string
+	categoriesByHost map[string][]string
+}
+
+type categorySourceMatcher struct {
+	sourceURLs map[string]struct{}
+	hosts      map[string]struct{}
+}
+
+func newCategorySourceMatcher(sourceURLs []string) categorySourceMatcher {
+	matcher := categorySourceMatcher{
+		sourceURLs: make(map[string]struct{}, len(sourceURLs)),
+		hosts:      make(map[string]struct{}, len(sourceURLs)),
+	}
+	for _, sourceURL := range sourceURLs {
+		key, host := categorySourceIdentity(sourceURL)
+		if key != "" {
+			matcher.sourceURLs[sourceURL] = struct{}{}
+			matcher.sourceURLs[key] = struct{}{}
+		}
+		if host != "" {
+			matcher.hosts[host] = struct{}{}
+		}
+	}
+	return matcher
+}
+
+func newCategoryArticleIndex(categories []newsCategory) categoryArticleIndex {
+	index := categoryArticleIndex{
+		sourceURLKeys:    make(map[string]string),
+		categoriesByURL:  make(map[string][]string),
+		categoriesByHost: make(map[string][]string),
+	}
 	for _, category := range categories {
 		for _, sourceURL := range category.Sources {
-			if articleMatchesCategorySource(article, sourceURL) {
-				names = append(names, category.Name)
-				break
+			key, host := categorySourceIdentity(sourceURL)
+			if key != "" {
+				index.sourceURLKeys[sourceURL] = key
+				index.categoriesByURL[key] = appendCategoryName(index.categoriesByURL[key], category.Name)
+			}
+			if host != "" {
+				index.categoriesByHost[host] = appendCategoryName(index.categoriesByHost[host], category.Name)
 			}
 		}
 	}
-	return names
+	return index
+}
+
+func appendCategoryName(names []string, name string) []string {
+	if slices.Contains(names, name) {
+		return names
+	}
+	return append(names, name)
+}
+
+func (index categoryArticleIndex) namesForArticle(article news.Article) []string {
+	if article.SourceURL != "" {
+		if key, exists := index.sourceURLKeys[article.SourceURL]; exists {
+			return index.categoriesByURL[key]
+		}
+		key, _ := categorySourceIdentity(article.SourceURL)
+		return index.categoriesByURL[key]
+	}
+	_, host := categorySourceIdentity(article.Link)
+	return index.categoriesByHost[host]
 }
 
 func categorySummaryForSource(categories []newsCategory, sourceURL string) string {
@@ -89,38 +150,65 @@ func filterArticlesByCategory(articles []news.Article, categories []newsCategory
 		return slices.Clone(articles)
 	}
 	for _, category := range categories {
-		if category.Name != categoryName {
-			continue
-		}
-		filtered := make([]news.Article, 0, len(articles))
-		for _, article := range articles {
-			for _, sourceURL := range category.Sources {
-				if articleMatchesCategorySource(article, sourceURL) {
+		if category.Name == categoryName {
+			matcher := newCategorySourceMatcher(category.Sources)
+			filtered := make([]news.Article, 0, len(articles))
+			for _, article := range articles {
+				if matcher.matches(article) {
 					filtered = append(filtered, article)
-					break
 				}
 			}
+			return filtered
 		}
-		return filtered
 	}
 	return slices.Clone(articles)
 }
 
-func articleMatchesCategorySource(article news.Article, sourceURL string) bool {
+func (matcher categorySourceMatcher) matches(article news.Article) bool {
 	if article.SourceURL != "" {
-		return article.SourceURL == sourceURL
+		if _, exists := matcher.sourceURLs[article.SourceURL]; exists {
+			return true
+		}
+		key, _ := categorySourceIdentity(article.SourceURL)
+		_, exists := matcher.sourceURLs[key]
+		return key != "" && exists
 	}
-	articleHost := httpURLHostname(article.Link)
-	sourceHost := httpURLHostname(sourceURL)
-	return articleHost != "" && strings.EqualFold(articleHost, sourceHost)
+	_, host := categorySourceIdentity(article.Link)
+	_, exists := matcher.hosts[host]
+	return host != "" && exists
 }
 
-func httpURLHostname(raw string) string {
-	parsed, err := url.Parse(raw)
-	if err != nil || (parsed.Scheme != "http" && parsed.Scheme != "https") {
-		return ""
+func categorySourceIdentity(raw string) (string, string) {
+	parsed, err := url.Parse(strings.TrimSpace(raw))
+	if err != nil || parsed.User != nil || parsed.Hostname() == "" {
+		return "", ""
 	}
-	return parsed.Hostname()
+	parsed.Scheme = strings.ToLower(parsed.Scheme)
+	if parsed.Scheme != "http" && parsed.Scheme != "https" {
+		return "", ""
+	}
+
+	host := strings.TrimPrefix(strings.ToLower(parsed.Hostname()), "www.")
+	if host == "" {
+		return "", ""
+	}
+	port := parsed.Port()
+	if parsed.Scheme == "http" && port == "80" || parsed.Scheme == "https" && port == "443" {
+		port = ""
+	}
+	parsed.Host = host
+	if strings.Contains(host, ":") {
+		parsed.Host = "[" + host + "]"
+	}
+	if port != "" {
+		parsed.Host = net.JoinHostPort(host, port)
+	}
+	if parsed.Path == "" {
+		parsed.Path = "/"
+	}
+	parsed.Fragment = ""
+	parsed.RawFragment = ""
+	return parsed.String(), host
 }
 
 func removeSourceFromCategories(categories []newsCategory, sourceURL string) []newsCategory {

@@ -3,6 +3,7 @@ package ui
 import (
 	"encoding/json"
 	"slices"
+	"strconv"
 	"strings"
 	"testing"
 
@@ -93,6 +94,41 @@ func TestFilterArticlesByCategoryFallsBackToArticleLinkWhenSourceURLIsMissing(t 
 	}
 }
 
+func TestCategorySourceMatchesWithOrWithoutWWWWhenSourceURLIsMissing(t *testing.T) {
+	categories := []newsCategory{{Name: "Go", Sources: []string{"https://asemanago.dev/feed"}}}
+	article := news.Article{
+		Title: "A Semana Go - Edição Nº 213",
+		Link:  "https://www.asemanago.dev/p/a-semana-go-edicao-n-213",
+	}
+
+	if got := filterArticlesByCategory([]news.Article{article}, categories, "Go"); len(got) != 1 {
+		t.Errorf("articles in Go category = %#v, want the A Semana Go article", got)
+	}
+	if got, want := categoryNamesForArticle(categories, article), []string{"Go"}; !slices.Equal(got, want) {
+		t.Errorf("category names for A Semana Go article = %v, want %v", got, want)
+	}
+}
+
+func TestFilterArticlesByCategoryMatchesEquivalentExplicitSourceURL(t *testing.T) {
+	categories := []newsCategory{
+		{Name: "Go", Sources: []string{"https://asemanago.dev/feed.xml"}},
+		{Name: "Tecnologia", Sources: []string{"HTTPS://WWW.ASEMANAGO.DEV:443/feed.xml"}},
+	}
+	article := news.Article{
+		Title:     "A Semana Go - Edição Nº 213",
+		Link:      "https://www.asemanago.dev/p/a-semana-go-edicao-n-213",
+		SourceURL: "HTTPS://WWW.ASEMANAGO.DEV:443/feed.xml",
+	}
+
+	got := filterArticlesByCategory([]news.Article{article}, categories, "Go")
+	if len(got) != 1 || got[0].Title != article.Title {
+		t.Errorf("articles in Go category = %#v, want the article with equivalent source URL", got)
+	}
+	if got, want := categoryNamesForArticle(categories, article), []string{"Go", "Tecnologia"}; !slices.Equal(got, want) {
+		t.Errorf("category names for article with equivalent source URL = %v, want %v", got, want)
+	}
+}
+
 func TestRemoveSourceFromCategoriesKeepsOtherMemberships(t *testing.T) {
 	categories := []newsCategory{
 		{Name: "Cloud", Sources: []string{"https://aws.example/feed.xml", "https://cloud.example/rss"}},
@@ -144,4 +180,43 @@ func TestArticleCategoryNamesAreAccessible(t *testing.T) {
 			t.Errorf("article accessibility label %q does not include category %q", label, category)
 		}
 	}
+}
+
+func BenchmarkFilterArticlesByCategory(b *testing.B) {
+	for _, articleCount := range []int{100, 1_000} {
+		for _, categoryCount := range []int{5, 20} {
+			name := strconv.Itoa(articleCount) + "-articles/" + strconv.Itoa(categoryCount) + "-categories"
+			b.Run(name, func(b *testing.B) {
+				categories, articles := benchmarkCategoryFilterInput(articleCount, categoryCount)
+				b.ReportAllocs()
+				b.ResetTimer()
+				for range b.N {
+					filterArticlesByCategory(articles, categories, "Category 0")
+				}
+			})
+		}
+	}
+}
+
+func benchmarkCategoryFilterInput(articleCount, categoryCount int) ([]newsCategory, []news.Article) {
+	const sourcesPerCategory = 8
+	categories := make([]newsCategory, categoryCount)
+	sourceURLs := make([][]string, categoryCount)
+	for categoryIndex := range categoryCount {
+		category := newsCategory{Name: "Category " + strconv.Itoa(categoryIndex)}
+		for sourceIndex := range sourcesPerCategory {
+			sourceURL := "https://source-" + strconv.Itoa(categoryIndex) + "-" + strconv.Itoa(sourceIndex) + ".example/feed.xml"
+			category.Sources = append(category.Sources, sourceURL)
+			sourceURLs[categoryIndex] = append(sourceURLs[categoryIndex], sourceURL)
+		}
+		categories[categoryIndex] = category
+	}
+
+	articles := make([]news.Article, articleCount)
+	for articleIndex := range articleCount {
+		categoryIndex := articleIndex % categoryCount
+		sourceURL := sourceURLs[categoryIndex][articleIndex%sourcesPerCategory]
+		articles[articleIndex] = news.Article{SourceURL: sourceURL}
+	}
+	return categories, articles
 }

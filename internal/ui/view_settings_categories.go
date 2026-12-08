@@ -438,8 +438,9 @@ func sourceHostname(sourceURL string) string {
 func categorySourceDescription(app fyne.App, sourceURL string) (string, string) {
 	host := sourceHostname(sourceURL)
 	if app != nil {
+		matcher := newCategorySourceMatcher([]string{sourceURL})
 		for _, article := range loadArticleSnapshot(app.Preferences()).Articles {
-			if articleMatchesCategorySource(article, sourceURL) && strings.TrimSpace(article.Source) != "" {
+			if matcher.matches(article) && strings.TrimSpace(article.Source) != "" {
 				return article.Source, sourceURL
 			}
 		}
