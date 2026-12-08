@@ -18,6 +18,7 @@ func TestTappableHoverAndClick(t *testing.T) {
 	background := canvas.NewRectangle(cardColor())
 	tapped := false
 	item := newTappable(container.NewStack(background), background, func() { tapped = true })
+	item.motionReduced = func() bool { return false }
 
 	item.MouseIn(nil)
 	if !item.hovered {
@@ -44,6 +45,7 @@ func TestTappableRestoresItsInitialBackground(t *testing.T) {
 	for _, initial := range []color.Color{cardColor(), color.Transparent} {
 		background := canvas.NewRectangle(initial)
 		item := newTappable(container.NewStack(background), background, nil)
+		item.motionReduced = func() bool { return false }
 
 		item.MouseIn(nil)
 		item.animation.Tick(1)
@@ -59,6 +61,33 @@ func TestTappableRestoresItsInitialBackground(t *testing.T) {
 			t.Errorf("restored background = %v, want initial color %v", got, want)
 		}
 		item.animation.Stop()
+	}
+}
+
+func TestTappableRestoresItsInitialBackgroundWithReducedMotion(t *testing.T) {
+	app := fyneTest.NewApp()
+	t.Cleanup(app.Quit)
+
+	for _, initial := range []color.Color{cardColor(), color.Transparent} {
+		background := canvas.NewRectangle(initial)
+		item := newTappable(container.NewStack(background), background, nil)
+		item.motionReduced = func() bool { return true }
+
+		item.MouseIn(nil)
+		if item.animation != nil {
+			t.Fatal("reduced motion should update the hover background without an animation")
+		}
+		if got, want := color.NRGBAModel.Convert(background.FillColor).(color.NRGBA), color.NRGBAModel.Convert(cardHoverColor()).(color.NRGBA); got != want {
+			t.Errorf("hover background = %v, want %v", got, want)
+		}
+
+		item.MouseOut()
+		if item.animation != nil {
+			t.Fatal("reduced motion should restore the background without an animation")
+		}
+		if got, want := color.NRGBAModel.Convert(background.FillColor).(color.NRGBA), color.NRGBAModel.Convert(initial).(color.NRGBA); got != want {
+			t.Errorf("restored background = %v, want initial color %v", got, want)
+		}
 	}
 }
 
