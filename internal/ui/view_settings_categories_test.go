@@ -89,6 +89,71 @@ func TestCategoryEditorUsesSentenceCaseSourceCount(t *testing.T) {
 	}
 }
 
+func TestCategoryEditorSourceDetailsAlignWithSwitch(t *testing.T) {
+	app := test.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	const sourceURL = "https://aws.example/feed.xml"
+	for _, isNew := range []bool{true, false} {
+		t.Run(map[bool]string{true: "new category", false: "existing category"}[isNew], func(t *testing.T) {
+			category := newsCategory{Name: "Cloud"}
+			if isNew {
+				category = newsCategory{}
+			}
+			editor := newCategoryEditorView(app, category, isNew, []string{sourceURL}, nil,
+				func() {}, func(newsCategory) {}, func(string) {},
+			)
+			row := editor.sourceRows.Objects[0]
+			if got, maximum := row.MinSize().Height, float32(50); got > maximum {
+				t.Errorf("source row minimum height = %v, want at most %v points", got, maximum)
+			}
+			row.Resize(fyne.NewSize(342, row.MinSize().Height))
+
+			nameLabel := findSettingsText(row, "aws.example")
+			urlLabel := findSettingsText(row, sourceURL)
+			if nameLabel == nil || urlLabel == nil {
+				t.Fatal("source row should show both its name and URL")
+			}
+			namePosition, nameFound := settingsObjectPosition(row, nameLabel)
+			urlPosition, urlFound := settingsObjectPosition(row, urlLabel)
+			switchPosition, switchFound := settingsObjectPosition(row, editor.sourceSwitches[sourceURL])
+			if !nameFound || !urlFound || !switchFound {
+				t.Fatal("source name, URL, and switch should have layout positions")
+			}
+			if namePosition.X != urlPosition.X {
+				t.Errorf("source URL begins at x=%v, want it aligned with the name at x=%v", urlPosition.X, namePosition.X)
+			}
+			if got, want := namePosition.X, float32(8); got != want {
+				t.Errorf("source row left padding = %v, want %v", got, want)
+			}
+			gotVerticalOverlap := namePosition.Y + nameLabel.Size().Height - urlPosition.Y
+			if gotVerticalOverlap < 4 {
+				t.Errorf("source name and URL overlap vertically by %v px, want at least 4 px", gotVerticalOverlap)
+			}
+			if got, want := switchPosition.X-(namePosition.X+nameLabel.Size().Width), float32(8); got != want {
+				t.Errorf("source label to switch gap = %v, want %v", got, want)
+			}
+			if got, want := row.Size().Width-(switchPosition.X+editor.sourceSwitches[sourceURL].Size().Width), float32(8); got != want {
+				t.Errorf("source row right padding = %v, want %v", got, want)
+			}
+			for field, object := range map[string]fyne.CanvasObject{"source name": nameLabel, "source URL": urlLabel} {
+				label, ok := object.(*widget.Label)
+				if !ok {
+					t.Fatalf("%s should use a text label, got %T", field, object)
+				}
+				if label.Wrapping != fyne.TextWrapOff || label.Truncation != fyne.TextTruncateEllipsis {
+					t.Errorf("%s wrapping/truncation = %v/%v, want no wrapping and ellipsis", field, label.Wrapping, label.Truncation)
+				}
+			}
+
+			if got, want := switchPosition.Y+editor.sourceSwitches[sourceURL].Size().Height/2, row.Position().Y+row.Size().Height/2; got != want {
+				t.Errorf("switch center Y = %v, want row center %v", got, want)
+			}
+		})
+	}
+}
+
 func TestCategorySourceDescriptionShowsNameAndURLOnce(t *testing.T) {
 	const sourceURL = "https://aws.example/feed.xml?format=rss"
 
