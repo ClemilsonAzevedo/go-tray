@@ -94,6 +94,11 @@ var (
 		"#85858D",
 		`<path d="M3 6h18"/><path d="M8 6V4h8v2"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v5"/><path d="M14 11v5"/>`,
 	)
+	icWarning = svgIcon(
+		"warning",
+		"#85858D",
+		`<path d="m10.3 3.9-8 14a2 2 0 0 0 1.7 3h16a2 2 0 0 0 1.7-3l-8-14a2 2 0 0 0-3.4 0Z"/><path d="M12 9v4"/><path d="M12 17h.01"/>`,
+	)
 	icInfo = svgIcon(
 		"info",
 		"#A1A1A6",

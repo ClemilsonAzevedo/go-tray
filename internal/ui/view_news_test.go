@@ -275,6 +275,46 @@ func TestNewsLoadingMessageIsCentered(t *testing.T) {
 	}
 }
 
+func TestNewsNetworkErrorUsesCenteredAlertCard(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+	view := &newsView{app: app, list: container.NewVBox(), refreshAction: func() {}}
+	view.showNetworkError()
+
+	control := findNewsActionControl(view.list, "Tentar novamente")
+	if control == nil {
+		t.Fatal("network error card should offer a retry button")
+	}
+	button, ok := control.(*toolbarButton)
+	if !ok {
+		t.Fatalf("retry control = %T, want compact toolbar button", control)
+	}
+	if got, want := button.MinSize(), fyne.NewSize(28, 28); got != want {
+		t.Errorf("retry button size = %v, want compact toolbar size %v", got, want)
+	}
+	if findRoundedAlertSurface(view.list) == nil {
+		t.Fatal("network error should be presented on a rounded highlighted surface")
+	}
+}
+
+func findRoundedAlertSurface(object fyne.CanvasObject) *canvas.Rectangle {
+	if rectangle, ok := object.(*canvas.Rectangle); ok && rectangle.CornerRadius >= designRadiusControl {
+		return rectangle
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if rectangle := findRoundedAlertSurface(child); rectangle != nil {
+				return rectangle
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findRoundedAlertSurface(current.content)
+	}
+	return nil
+}
+
 func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 	article := news.Article{Link: "https://example.com/cached", Title: "Cached article"}
 	tests := []struct {
@@ -315,12 +355,12 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			name:           "error without snapshot",
 			sources:        []string{"https://example.com/feed.xml"},
 			err:            errors.New("private backend diagnostic"),
-			message:        "Não foi possível carregar as notícias.",
+			message:        "Falha ao carregar notícias",
 			action:         "Tentar novamente",
 			showActionIcon: true,
-			colorName:      theme.ColorNameError,
+			colorName:      statusMetadataColorName,
 			icon:           iconRefresh,
-			richMessage:    "Não foi possível carregar as notícias.",
+			richMessage:    "Falha ao carregar notícias",
 		},
 		{
 			name:           "error with snapshot",
@@ -330,9 +370,9 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			action:         "Tentar novamente",
 			showActionIcon: true,
 			showArticle:    true,
-			colorName:      theme.ColorNameWarning,
+			colorName:      statusMetadataColorName,
 			icon:           iconRefresh,
-			richMessage:    "Não foi possível atualizar. Exibindo notícias salvas.",
+			richMessage:    "Sem conexão · exibindo notícias salvas",
 		},
 	}
 
@@ -364,20 +404,38 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 				t.Errorf("filter source articles = %+v, want %+v", view.sourceArticles, test.snapshot.Articles)
 			}
 
-			button := findNewsActionButton(view.list, test.action)
-			if button == nil {
+			actionControl := findNewsActionControl(view.list, test.action)
+			if actionControl == nil {
 				t.Fatalf("state should offer the %q action", test.action)
 			}
-			if got := button.AccessibilityLabel(); got != test.action {
-				t.Errorf("accessible action label = %q, want %q", got, test.action)
+			var actionLabel string
+			var actionRole fyne.AccessibleRole
+			var actionIcon string
+			var invoke func()
+			switch button := actionControl.(type) {
+			case *accessibleActionButton:
+				actionLabel = button.AccessibilityLabel()
+				actionRole = button.AccessibilityRole()
+				if button.Icon != nil {
+					actionIcon = button.Icon.Name()
+				}
+				invoke = button.OnTapped
+			case *toolbarButton:
+				actionLabel = button.AccessibilityLabel()
+				actionRole = button.AccessibilityRole()
+				actionIcon = button.iconResource.Name()
+				invoke = button.onTap
 			}
-			if got, want := button.AccessibilityRole(), fyne.AccessibleRoleButton; got != want {
-				t.Errorf("accessible action role = %q, want %q", got, want)
+			if actionLabel != test.action {
+				t.Errorf("accessible action label = %q, want %q", actionLabel, test.action)
 			}
-			if button.OnTapped == nil {
+			if actionRole != fyne.AccessibleRoleButton {
+				t.Errorf("accessible action role = %q, want %q", actionRole, fyne.AccessibleRoleButton)
+			}
+			if invoke == nil {
 				t.Fatalf("state action %q has no callback", test.action)
 			}
-			button.OnTapped()
+			invoke()
 			if test.usesSettings && !settingsOpened || !test.usesSettings && !refreshed {
 				t.Errorf("state action %q did not invoke its callback", test.action)
 			}
@@ -388,11 +446,11 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 				t.Errorf("user-facing state exposes a technical error: %q", view.message)
 			}
 			if test.showActionIcon {
-				if got, want := button.Icon.Name(), iconForAction(test.icon, theme.VariantLight).Name(); got != want {
+				if got, want := actionIcon, iconForAction(test.icon, theme.VariantLight).Name(); got != want {
 					t.Errorf("state action icon = %q, want %q", got, want)
 				}
-			} else if button.Icon != nil {
-				t.Errorf("compact state action should not have an icon, got %q", button.Icon.Name())
+			} else if actionIcon != "" {
+				t.Errorf("compact state action should not have an icon, got %q", actionIcon)
 			}
 			body := findNewsRichText(view.list)
 			if body == nil || len(body.Segments) == 0 {
@@ -405,7 +463,7 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			if segment.Text != test.richMessage || segment.Style.ColorName != test.colorName {
 				t.Errorf("state message = %q with role %q, want %q with role %q", segment.Text, segment.Style.ColorName, test.richMessage, test.colorName)
 			}
-			if !test.showArticle {
+			if !test.showArticle && test.name != "error without snapshot" {
 				segment, ok := body.Segments[0].(*widget.TextSegment)
 				if !ok {
 					t.Fatal("static state should use a text segment")
@@ -416,6 +474,9 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			}
 			if test.showArticle && findCanvasText(view.list, article.Title) == nil {
 				t.Error("cached article should remain visible alongside the retry action")
+			}
+			if test.showArticle && findRoundedAlertSurface(view.list) == nil {
+				t.Error("cached article failure should be presented in a highlighted alert card")
 			}
 		})
 	}
@@ -434,6 +495,26 @@ func findNewsActionButton(object fyne.CanvasObject, label string) *accessibleAct
 	}
 	if current, ok := object.(*tappable); ok {
 		return findNewsActionButton(current.content, label)
+	}
+	return nil
+}
+
+func findNewsActionControl(object fyne.CanvasObject, label string) fyne.CanvasObject {
+	if button, ok := object.(*accessibleActionButton); ok && button.AccessibilityLabel() == label {
+		return button
+	}
+	if button, ok := object.(*toolbarButton); ok && button.AccessibilityLabel() == label {
+		return button
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if control := findNewsActionControl(child, label); control != nil {
+				return control
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findNewsActionControl(current.content, label)
 	}
 	return nil
 }
@@ -688,11 +769,11 @@ func TestNewsViewErrorsUseSemanticErrorColor(t *testing.T) {
 				t.Fatalf("error message = %#v, want a rich text segment", view.list.Objects[0])
 			}
 			segment, ok := body.Segments[0].(*widget.TextSegment)
-			if !ok || segment.Style.ColorName != theme.ColorNameError {
-				t.Errorf("error message color role = %#v, want %q", body.Segments[0], theme.ColorNameError)
+			if !ok || segment.Style.ColorName != statusMetadataColorName {
+				t.Errorf("error message color role = %#v, want muted status color %q", body.Segments[0], statusMetadataColorName)
 			}
-			if ok && (segment.Style.SizeName != typographyState.sizeName || segment.Style.TextStyle != typographyState.style) {
-				t.Errorf("error message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyState.sizeName, typographyState.style)
+			if ok && (segment.Style.SizeName != typographyMetadata.sizeName || segment.Style.TextStyle != typographyMetadata.style) {
+				t.Errorf("error message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyMetadata.sizeName, typographyMetadata.style)
 			}
 		}
 	}

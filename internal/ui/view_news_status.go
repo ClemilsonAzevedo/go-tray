@@ -9,6 +9,7 @@ import (
 	"time"
 
 	"fyne.io/fyne/v2"
+	"fyne.io/fyne/v2/canvas"
 	"fyne.io/fyne/v2/container"
 	"fyne.io/fyne/v2/layout"
 	"fyne.io/fyne/v2/theme"
@@ -67,18 +68,61 @@ func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeC
 	v.list.Refresh()
 }
 
-func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject {
-	message := richText(
-		"Não foi possível atualizar. Exibindo notícias salvas.",
-		theme.ColorNameWarning,
-		typographyMetadata,
-	)
-	objects := []fyne.CanvasObject{message}
-	if retry != nil {
-		button := newAccessibleActionButton("Tentar novamente", iconForAction(iconRefresh, variant), retry)
-		objects = append(objects, container.NewCenter(button))
+func (v *newsView) showNetworkError() {
+	v.stopArticleEntryAnimation()
+	v.hoveredArticle = nil
+	v.articleRows = nil
+	v.articleStates = nil
+	v.rendered = nil
+	v.renderedIsError = false
+	v.message = "Falha ao carregar notícias"
+	v.messageAlignment = fyne.TextAlignCenter
+	v.messageColorName = statusMetadataColorName
+	v.stateActionLabel = "Tentar novamente"
+	v.stateActionIcon = iconRefresh
+	v.stateAction = v.refreshAction
+	v.stateActionCompact = false
+
+	alert := container.NewCenter(newsAlertCard(
+		currentThemeVariant(),
+		v.message,
+		v.stateActionLabel,
+		v.stateAction,
+	))
+	v.list.Objects = []fyne.CanvasObject{container.New(layout.NewCustomPaddedLayout(designSpaceContent, designSpacePage, designSpaceContent, designSpaceContent), alert)}
+	v.list.Refresh()
+}
+
+func newsAlertCard(variant fyne.ThemeVariant, title string, actionLabel string, action func()) fyne.CanvasObject {
+	message := richText(title, statusMetadataColorName, typographyMetadata)
+	if segment, ok := message.Segments[0].(*widget.TextSegment); ok {
+		segment.Style.Alignment = fyne.TextAlignLeading
+		message.Refresh()
 	}
-	return container.New(layout.NewCustomPaddedVBoxLayout(designSpaceLarge), objects...)
+	icon := canvas.NewImageFromResource(iconForAction(iconInfo, variant))
+	icon.FillMode = canvas.ImageFillContain
+	iconBox := container.NewGridWrap(fyne.NewSize(16, 16), icon)
+	var actionButton fyne.CanvasObject
+	if action != nil && actionLabel != "" {
+		actionButton = newToolbarButton(iconForAction(iconRefresh, variant), false, action, actionLabel)
+	}
+	messageInset := container.New(layout.NewCustomPaddedLayout(0, 0, designSpaceSmall, designSpaceSmall), message)
+	content := container.NewBorder(nil, nil, iconBox, actionButton, messageInset)
+	background := canvas.NewRectangle(settingsSurfaceColor(variant))
+	background.CornerRadius = designRadiusControl
+	return container.NewStack(
+		background,
+		container.New(layout.NewCustomPaddedLayout(designSpaceSmall, designSpaceSmall, designSpaceLarge, designSpaceLarge), content),
+	)
+}
+
+func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject {
+	return newsAlertCard(
+		variant,
+		"Sem conexão · exibindo notícias salvas",
+		"Tentar novamente",
+		retry,
+	)
 }
 
 func (v *newsView) openArticle(rawURL string) {
@@ -172,14 +216,7 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 		} else {
 			v.sourceArticles = nil
 			v.articlesLoaded = false
-			v.showActionMessage(
-				"Não foi possível carregar as notícias.",
-				theme.ColorNameError,
-				"Tentar novamente",
-				iconRefresh,
-				v.refreshAction,
-				false,
-			)
+			v.showNetworkError()
 			v.updated.Text = "erro ao atualizar"
 		}
 		v.updated.Color = systemColor(theme.ColorNameError)
