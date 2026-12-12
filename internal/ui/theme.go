@@ -173,6 +173,9 @@ func (t lookTheme) Color(n fyne.ThemeColorName, v fyne.ThemeVariant) color.Color
 }
 
 func (lookTheme) Font(s fyne.TextStyle) fyne.Resource {
+	if font := native.SystemFontResource(s); font != nil {
+		return font
+	}
 	return theme.DefaultTheme().Font(s)
 }
 

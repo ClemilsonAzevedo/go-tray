@@ -78,8 +78,8 @@ func TestSettingsActionIconsFollowThemeVariants(t *testing.T) {
 		assertActionIconResource(t, view.submitButton.icon.Resource, iconAddFeed, variant)
 		assertActionIconResource(t, view.cancelButton.icon.Resource, iconClose, variant)
 		assertActionIconResource(t, view.backButton.iconResource, iconBack, variant)
-		if got := view.backButton.backgroundColor(false, false); !settingsColorsEqual(got, color.Transparent) {
-			t.Errorf("back button resting background in %v = %v, want transparent", variant, got)
+		if got := view.backButton.backgroundColor(false, false); got.A != 0 {
+			t.Errorf("back button resting background in %v = %v, want zero alpha", variant, got)
 		}
 	}
 }

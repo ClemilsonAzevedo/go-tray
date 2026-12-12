@@ -1,0 +1,156 @@
+package native
+
+import "testing"
+
+func TestCalculatePopoverPlacementForTaskbarEdges(t *testing.T) {
+	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
+	preferred := pixelSize{width: 400, height: 500}
+	tests := []struct {
+		name    string
+		work    pixelRect
+		taskbar pixelRect
+		cursor  pixelPoint
+		want    pixelPoint
+	}{
+		{
+			name:    "bottom taskbar",
+			work:    pixelRect{left: 0, top: 0, right: 1920, bottom: 1040},
+			taskbar: pixelRect{left: 0, top: 1040, right: 1920, bottom: 1080},
+			cursor:  pixelPoint{x: 1800, y: 1060},
+			want:    pixelPoint{x: 1520, y: 540},
+		},
+		{
+			name:    "top taskbar",
+			work:    pixelRect{left: 0, top: 40, right: 1920, bottom: 1080},
+			taskbar: pixelRect{left: 0, top: 0, right: 1920, bottom: 40},
+			cursor:  pixelPoint{x: 50, y: 20},
+			want:    pixelPoint{x: 0, y: 40},
+		},
+		{
+			name:    "left taskbar",
+			work:    pixelRect{left: 40, top: 0, right: 1920, bottom: 1080},
+			taskbar: pixelRect{left: 0, top: 0, right: 40, bottom: 1080},
+			cursor:  pixelPoint{x: 20, y: 800},
+			want:    pixelPoint{x: 40, y: 550},
+		},
+		{
+			name:    "right taskbar",
+			work:    pixelRect{left: 0, top: 0, right: 1880, bottom: 1080},
+			taskbar: pixelRect{left: 1880, top: 0, right: 1920, bottom: 1080},
+			cursor:  pixelPoint{x: 1900, y: 800},
+			want:    pixelPoint{x: 1480, y: 550},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, gotSize, ok := calculatePopoverPlacement(monitor, test.work, test.taskbar, test.cursor, preferred)
+			if !ok {
+				t.Fatal("placement was rejected for valid taskbar geometry")
+			}
+			if got != test.want {
+				t.Errorf("placement = %+v, want %+v", got, test.want)
+			}
+			if gotSize != preferred {
+				t.Errorf("window size = %+v, want %+v", gotSize, preferred)
+			}
+		})
+	}
+}
+
+func TestCalculatePopoverPlacementSupportsNegativeMonitorCoordinates(t *testing.T) {
+	monitor := pixelRect{left: -1920, top: 0, right: 0, bottom: 1080}
+	workArea := pixelRect{left: -1920, top: 0, right: -40, bottom: 1080}
+	taskbar := pixelRect{left: -40, top: 0, right: 0, bottom: 1080}
+	cursor := pixelPoint{x: -20, y: 800}
+	preferred := pixelSize{width: 400, height: 500}
+
+	got, _, ok := calculatePopoverPlacement(monitor, workArea, taskbar, cursor, preferred)
+	if !ok {
+		t.Fatal("placement was rejected for a monitor with negative coordinates")
+	}
+	if want := (pixelPoint{x: -440, y: 550}); got != want {
+		t.Errorf("placement = %+v, want %+v", got, want)
+	}
+}
+
+func TestCalculatePopoverPlacementLimitsWindowToWorkArea(t *testing.T) {
+	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
+	workArea := pixelRect{left: 0, top: 40, right: 1920, bottom: 1080}
+	taskbar := pixelRect{left: 0, top: 0, right: 1920, bottom: 40}
+	cursor := pixelPoint{x: 900, y: 20}
+	preferred := pixelSize{width: 4000, height: 2000}
+
+	gotPosition, gotSize, ok := calculatePopoverPlacement(monitor, workArea, taskbar, cursor, preferred)
+	if !ok {
+		t.Fatal("placement was rejected for valid geometry")
+	}
+	if want := (pixelSize{width: 1920, height: 1040}); gotSize != want {
+		t.Errorf("window size = %+v, want bounded size %+v", gotSize, want)
+	}
+	if want := (pixelPoint{x: 0, y: 40}); gotPosition != want {
+		t.Errorf("placement = %+v, want %+v", gotPosition, want)
+	}
+}
+
+func TestCalculatePopoverPlacementFallsBackWhenTaskbarGeometryIsUnavailable(t *testing.T) {
+	monitor := pixelRect{left: 0, top: 0, right: 1200, bottom: 700}
+	workArea := pixelRect{left: 0, top: 0, right: 1200, bottom: 700}
+	cursor := pixelPoint{x: 800, y: 650}
+	preferred := pixelSize{width: 400, height: 500}
+
+	got, _, ok := calculatePopoverPlacement(monitor, workArea, pixelRect{}, cursor, preferred)
+	if !ok {
+		t.Fatal("placement should fall back to the work area's bottom edge")
+	}
+	if want := (pixelPoint{x: 600, y: 200}); got != want {
+		t.Errorf("fallback placement = %+v, want %+v", got, want)
+	}
+}
+
+func TestCalculatePopoverPlacementInfersSecondaryTaskbarEdgeFromWorkArea(t *testing.T) {
+	monitor := pixelRect{left: -1600, top: 0, right: 0, bottom: 900}
+	workArea := pixelRect{left: -1560, top: 0, right: 0, bottom: 900}
+	cursor := pixelPoint{x: -1580, y: 600}
+	preferred := pixelSize{width: 400, height: 500}
+
+	got, _, ok := calculatePopoverPlacement(monitor, workArea, pixelRect{}, cursor, preferred)
+	if !ok {
+		t.Fatal("placement was rejected when the work area identifies the secondary taskbar edge")
+	}
+	if want := (pixelPoint{x: -1560, y: 350}); got != want {
+		t.Errorf("placement = %+v, want %+v", got, want)
+	}
+}
+
+func TestCalculatePopoverPlacementRejectsInvalidWorkArea(t *testing.T) {
+	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
+	workArea := pixelRect{left: 100, top: 100, right: 100, bottom: 900}
+
+	if _, _, ok := calculatePopoverPlacement(monitor, workArea, pixelRect{}, pixelPoint{}, pixelSize{width: 400, height: 500}); ok {
+		t.Fatal("placement should be rejected when the work area is empty")
+	}
+}
+
+func TestPopoverScaleUsesTargetMonitorDPIAndFallsBack(t *testing.T) {
+	for _, test := range []struct {
+		name        string
+		monitorDPI  uint32
+		windowDPI   uint32
+		systemScale float32
+		canvasScale float32
+		want        float32
+	}{
+		{name: "target monitor takes precedence", monitorDPI: 144, windowDPI: 192, systemScale: 1, canvasScale: 1, want: 1.5},
+		{name: "window DPI fallback", windowDPI: 192, systemScale: 1, canvasScale: 1, want: 2},
+		{name: "system scale fallback", systemScale: 1.25, canvasScale: 1, want: 1.25},
+		{name: "canvas scale fallback", canvasScale: 1.5, want: 1.5},
+		{name: "default scale", want: 1},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			if got := popoverScale(test.monitorDPI, test.windowDPI, test.systemScale, test.canvasScale); got != test.want {
+				t.Errorf("popover scale = %v, want %v", got, test.want)
+			}
+		})
+	}
+}

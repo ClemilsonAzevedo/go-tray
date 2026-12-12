@@ -7,6 +7,7 @@ BIN            ?= $(BIN_DIR)/$(APP_NAME)
 TMP_DIR        ?= tmp
 COVERAGE_FILE  ?= coverage.out
 ICON           ?= internal/app/assets/icon.png
+WINDOWS_ICON   ?= internal/app/assets/windows-icon.png
 AIR            ?= air
 AIR_CONFIG     ?= .air.toml
 FYNE           ?= fyne
@@ -103,7 +104,7 @@ package-linux: require-fyne ## Gera o pacote para Linux (requer toolchain compat
 	cd $(MAIN_PACKAGE) && $(FYNE) package -os linux -icon "$(abspath $(ICON))" -release
 
 package-windows: require-fyne ## Gera o pacote para Windows (requer toolchain compatível)
-	cd $(MAIN_PACKAGE) && $(FYNE) package -os windows -icon "$(abspath $(ICON))" -release
+	cd $(MAIN_PACKAGE) && $(FYNE) package -os windows -icon "$(abspath $(WINDOWS_ICON))" -release
 
 package-all: package-darwin package-linux package-windows ## Tenta empacotar para macOS, Linux e Windows
 

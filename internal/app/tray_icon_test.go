@@ -1,6 +1,8 @@
 package app
 
 import (
+	"bytes"
+	"image/png"
 	"runtime"
 	"strings"
 	"sync"
@@ -24,6 +26,21 @@ func newTrayIconControllerForTests(reduceMotion bool) *trayIconController {
 	}
 }
 
+func TestDynamicTrayIconsAreSupportedOnMacOSAndWindows(t *testing.T) {
+	for _, test := range []struct {
+		goos string
+		want bool
+	}{
+		{goos: "darwin", want: true},
+		{goos: "windows", want: true},
+		{goos: "linux", want: false},
+	} {
+		if got := supportsDynamicTrayIcon(test.goos); got != test.want {
+			t.Errorf("dynamic tray support for %s = %v, want %v", test.goos, got, test.want)
+		}
+	}
+}
+
 func TestTrayIconSVGCombinesUnreadAndLoadingIndicators(t *testing.T) {
 	idle := trayIconSVG(ui.TrayState{}, 0, false)
 	unread := trayIconSVG(ui.TrayState{HasUnread: true}, 0, false)
@@ -44,6 +61,35 @@ func TestTrayIconSVGCombinesUnreadAndLoadingIndicators(t *testing.T) {
 	}
 	if !strings.Contains(loadingUnread, `class="unread-indicator"`) || !strings.Contains(loadingUnread, `class="pupil"`) {
 		t.Error("loading with unread articles should combine the pupil and dot")
+	}
+}
+
+func TestWindowsAppAndTrayIconsUseTheRoundedPNGIdentity(t *testing.T) {
+	for name, resource := range map[string]fyne.Resource{
+		"app":  appIconForPlatform("windows"),
+		"tray": trayIconForPlatform("windows"),
+	} {
+		if got, want := resource.Name(), "windows-icon.png"; got != want {
+			t.Errorf("Windows %s icon resource = %q, want %q", name, got, want)
+		}
+		iconImage, err := png.Decode(bytes.NewReader(resource.Content()))
+		if err != nil {
+			t.Fatalf("decode Windows %s icon: %v", name, err)
+		}
+		if got, want := iconImage.Bounds().Dx(), 1024; got != want {
+			t.Errorf("Windows %s icon width = %d, want %d", name, got, want)
+		}
+		_, _, _, cornerAlpha := iconImage.At(0, 0).RGBA()
+		if cornerAlpha != 0 {
+			t.Errorf("Windows %s icon corner alpha = %04x, want transparent rounded corner", name, cornerAlpha)
+		}
+		_, _, _, centerAlpha := iconImage.At(iconImage.Bounds().Dx()/2, iconImage.Bounds().Dy()/2).RGBA()
+		if centerAlpha != 0xFFFF {
+			t.Errorf("Windows %s icon center alpha = %04x, want opaque", name, centerAlpha)
+		}
+	}
+	if got, want := appIconForPlatform("darwin").Name(), "icon.png"; got != want {
+		t.Errorf("macOS app icon resource = %q, want unchanged %q", got, want)
 	}
 }
 

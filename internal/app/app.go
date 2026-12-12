@@ -15,7 +15,7 @@ import (
 func Run() {
 	a := fyneapp.NewWithID("com.clema.looknews")
 	a.Settings().SetTheme(ui.NewTheme())
-	a.SetIcon(appIcon())
+	a.SetIcon(appIconForPlatform(runtime.GOOS))
 
 	drv, ok := a.Driver().(desktop.Driver)
 	if !ok {
