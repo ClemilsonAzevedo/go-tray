@@ -2,6 +2,7 @@ package ui
 
 import (
 	"fmt"
+	"image/color"
 	"log/slog"
 	"net/url"
 	"os"
@@ -19,15 +20,13 @@ import (
 func (v *newsView) showMessage(message string) {
 	v.stateActionLabel = ""
 	v.stateAction = nil
-	v.stateActionCompact = false
 	v.showMessageForColor(message, theme.ColorNameDisabled)
 }
 
-func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, actionIcon iconAction, action func(), compact bool) {
+func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, actionIcon iconAction, action func()) {
 	v.stateActionLabel = actionLabel
 	v.stateActionIcon = actionIcon
 	v.stateAction = action
-	v.stateActionCompact = compact
 	v.showMessageForAlignment(message, colorName, fyne.TextAlignCenter)
 }
 
@@ -36,6 +35,10 @@ func (v *newsView) showMessageForColor(message string, colorName fyne.ThemeColor
 }
 
 func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeColorName, alignment fyne.TextAlign) {
+	v.showMessageForVariant(message, colorName, alignment, currentThemeVariant())
+}
+
+func (v *newsView) showMessageForVariant(message string, colorName fyne.ThemeColorName, alignment fyne.TextAlign, variant fyne.ThemeVariant) {
 	v.stopArticleEntryAnimation()
 	v.hoveredArticle = nil
 	v.articleRows = nil
@@ -44,31 +47,49 @@ func (v *newsView) showMessageForAlignment(message string, colorName fyne.ThemeC
 	v.renderedIsError = false
 	v.message = message
 	v.messageAlignment = alignment
-	messageText := richText(message, colorName, typographyState)
-	if segment, ok := messageText.Segments[0].(*widget.TextSegment); ok {
-		segment.Style.Alignment = alignment
-		messageText.Refresh()
-	}
-	stateObjects := []fyne.CanvasObject{messageText}
 	if v.stateActionLabel != "" && v.stateAction != nil {
-		var icon fyne.Resource
-		if !v.stateActionCompact {
-			icon = iconForAction(v.stateActionIcon, currentThemeVariant())
-		}
-		button := newAccessibleActionButton(
+		card := newsStatusCard(
+			variant,
+			iconInfo,
+			message,
+			"",
 			v.stateActionLabel,
-			icon,
+			v.stateActionIcon,
 			v.stateAction,
 		)
-		stateObjects = append(stateObjects, container.NewCenter(button))
+		v.list.Objects = []fyne.CanvasObject{container.New(
+			layout.NewCustomPaddedLayout(
+				designSpaceContent,
+				designSpacePage,
+				designSpaceContent,
+				designSpaceContent,
+			), card,
+		)}
+	} else {
+		messageText := richText(message, colorName, typographyState)
+		if segment, ok := messageText.Segments[0].(*widget.TextSegment); ok {
+			segment.Style.Alignment = alignment
+			messageText.Refresh()
+		}
+		state := container.New(layout.NewCustomPaddedVBoxLayout(designSpaceRoomy), messageText)
+		v.list.Objects = []fyne.CanvasObject{container.New(
+			layout.NewCustomPaddedLayout(
+				designSpaceContent,
+				designSpacePage,
+				designSpaceContent,
+				designSpaceContent,
+			), state,
+		)}
 	}
-	state := container.New(layout.NewCustomPaddedVBoxLayout(designSpaceRoomy), stateObjects...)
-	v.list.Objects = []fyne.CanvasObject{container.New(layout.NewCustomPaddedLayout(designSpaceContent, designSpacePage, designSpaceContent, designSpaceContent), state)}
 	v.messageColorName = colorName
 	v.list.Refresh()
 }
 
 func (v *newsView) showNetworkError() {
+	v.showNetworkErrorForVariant(currentThemeVariant())
+}
+
+func (v *newsView) showNetworkErrorForVariant(variant fyne.ThemeVariant) {
 	v.stopArticleEntryAnimation()
 	v.hoveredArticle = nil
 	v.articleRows = nil
@@ -81,46 +102,124 @@ func (v *newsView) showNetworkError() {
 	v.stateActionLabel = "Tentar novamente"
 	v.stateActionIcon = iconRefresh
 	v.stateAction = v.refreshAction
-	v.stateActionCompact = false
 
-	alert := container.NewCenter(newsAlertCard(
-		currentThemeVariant(),
+	alert := newsStatusCard(
+		variant,
+		iconOffline,
 		v.message,
+		"Verifique sua conexão e tente novamente.",
 		v.stateActionLabel,
+		"",
 		v.stateAction,
-	))
-	v.list.Objects = []fyne.CanvasObject{container.New(layout.NewCustomPaddedLayout(designSpaceContent, designSpacePage, designSpaceContent, designSpaceContent), alert)}
+	)
+	v.list.Objects = []fyne.CanvasObject{container.New(
+		layout.NewCustomPaddedLayout(
+			designSpaceSmall,
+			designSpaceSmall,
+			designSpaceContent,
+			designSpaceContent,
+		), alert,
+	)}
 	v.list.Refresh()
 }
 
-func newsAlertCard(variant fyne.ThemeVariant, title string, actionLabel string, action func()) fyne.CanvasObject {
-	message := richText(title, statusMetadataColorName, typographyMetadata)
-	if segment, ok := message.Segments[0].(*widget.TextSegment); ok {
-		segment.Style.Alignment = fyne.TextAlignLeading
-		message.Refresh()
+func newsStatusCard(variant fyne.ThemeVariant, symbol iconAction, title string, description string, actionLabel string, actionIcon iconAction, action func()) fyne.CanvasObject {
+	titleText := richText(title, theme.ColorNameForeground, typographyArticleTitle)
+	alignLeading := func(text *widget.RichText) {
+		if segment, ok := text.Segments[0].(*widget.TextSegment); ok {
+			segment.Style.Alignment = fyne.TextAlignLeading
+			text.Refresh()
+		}
 	}
-	icon := canvas.NewImageFromResource(iconForAction(iconInfo, variant))
-	icon.FillMode = canvas.ImageFillContain
-	iconBox := container.NewGridWrap(fyne.NewSize(16, 16), icon)
+	alignLeading(titleText)
+	textObjects := []fyne.CanvasObject{titleText}
+	if description != "" {
+		descriptionText := richText(description, statusMetadataColorName, typographyState)
+		alignLeading(descriptionText)
+		textObjects = append(textObjects, descriptionText)
+	}
+
+	statusIcon := canvas.NewImageFromResource(iconForAction(symbol, variant))
+	statusIcon.FillMode = canvas.ImageFillContain
+	icon := container.NewCenter(container.NewGridWrap(fyne.NewSize(24, 24), statusIcon))
+
 	var actionButton fyne.CanvasObject
 	if action != nil && actionLabel != "" {
-		actionButton = newToolbarButton(iconForAction(iconRefresh, variant), false, action, actionLabel)
+		background := canvas.NewRectangle(newsStatusActionSurfaceColor(variant))
+		background.CornerRadius = designRadiusChip
+		if actionIcon == "" {
+			buttonBackground := canvas.NewRectangle(color.Transparent)
+			buttonBackground.CornerRadius = designRadiusChip
+			label := canvas.NewText(actionLabel, systemColorForVariant(theme.ColorNameForeground, variant))
+			label.TextSize = typographyMetadata.size
+			label.TextStyle = typographyMetadata.style
+			button := newTappable(container.NewStack(buttonBackground, label), buttonBackground, action, actionLabel)
+			button.setHoverColor(func() color.Color { return newsStatusActionHoverColor(variant) })
+			actionButton = container.NewStack(
+				background,
+				container.New(
+					layout.NewCustomPaddedLayout(
+						designSpaceLarge,
+						designSpaceLarge,
+						designSpaceLarge,
+						designSpaceLarge,
+					), button,
+				),
+			)
+		} else {
+			button := newAccessibleActionButton(actionLabel, iconForAction(actionIcon, variant), action)
+			actionButton = container.NewStack(
+				background,
+				container.New(
+					layout.NewCustomPaddedLayout(
+						designSpaceInset,
+						designSpaceInset,
+						designSpaceInset,
+						designSpaceInset,
+					), button,
+				),
+			)
+		}
+		actionButton = container.NewCenter(actionButton)
 	}
-	messageInset := container.New(layout.NewCustomPaddedLayout(0, 0, designSpaceSmall, designSpaceSmall), message)
-	content := container.NewBorder(nil, nil, iconBox, actionButton, messageInset)
+
+	text := container.New(layout.NewCustomPaddedVBoxLayout(-designSpaceSection), textObjects...)
+	content := container.NewBorder(nil, nil, icon, actionButton, text)
 	background := canvas.NewRectangle(settingsSurfaceColor(variant))
-	background.CornerRadius = designRadiusControl
+	background.CornerRadius = designRadiusSurface
 	return container.NewStack(
 		background,
-		container.New(layout.NewCustomPaddedLayout(designSpaceSmall, designSpaceSmall, designSpaceLarge, designSpaceLarge), content),
+		container.New(
+			layout.NewCustomPaddedLayout(designSpaceSmall, designSpaceSmall, designSpaceRoomy, designSpaceRoomy),
+			content,
+		),
 	)
 }
 
+func newsStatusActionSurfaceColor(variant fyne.ThemeVariant) color.Color {
+	return mixSettingsColors(
+		settingsSurfaceColor(variant),
+		systemColorForVariant(theme.ColorNameForeground, variant),
+		0.08,
+	)
+}
+
+func newsStatusActionHoverColor(variant fyne.ThemeVariant) color.Color {
+	highlight := systemColorForVariant(theme.ColorNameBackground, variant)
+	if variant == theme.VariantDark {
+		highlight = systemColorForVariant(theme.ColorNameForeground, variant)
+	}
+	return mixSettingsColors(newsStatusActionSurfaceColor(variant), highlight, 0.14)
+}
+
 func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject {
-	return newsAlertCard(
+	return newsStatusCard(
 		variant,
-		"Sem conexão · exibindo notícias salvas",
+		iconOffline,
+		"Sem conexão",
+		"Mostrando artigos salvos",
 		"Tentar novamente",
+		"",
 		retry,
 	)
 }
@@ -235,7 +334,6 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 				"Gerenciar fontes",
 				iconSettings,
 				v.openSettings,
-				false,
 			)
 		} else {
 			v.showActionMessage(
@@ -244,7 +342,6 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 				"Atualizar notícias",
 				iconRefresh,
 				v.refreshAction,
-				true,
 			)
 		}
 	} else {

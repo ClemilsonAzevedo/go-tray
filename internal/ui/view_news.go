@@ -46,7 +46,6 @@ type newsView struct {
 	stateActionLabel           string
 	stateActionIcon            iconAction
 	stateAction                func()
-	stateActionCompact         bool
 	lastUpdated                time.Time
 	lastAttempt                time.Time
 	messageColorName           fyne.ThemeColorName
@@ -294,8 +293,10 @@ func (v *newsView) refreshTheme(variant fyne.ThemeVariant) {
 		articles := slices.Clone(v.rendered)
 		v.rendered = nil
 		v.showArticlesForVariant(articles, variant)
+	} else if v.statusIsError {
+		v.showNetworkErrorForVariant(variant)
 	} else if v.message != "" {
-		v.showMessageForAlignment(v.message, v.messageColorName, v.messageAlignment)
+		v.showMessageForVariant(v.message, v.messageColorName, v.messageAlignment, variant)
 	}
 	v.content.Refresh()
 }

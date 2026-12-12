@@ -275,7 +275,7 @@ func TestNewsLoadingMessageIsCentered(t *testing.T) {
 	}
 }
 
-func TestNewsNetworkErrorUsesCenteredAlertCard(t *testing.T) {
+func TestNewsNetworkErrorUsesCompactAlertCard(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -286,15 +286,305 @@ func TestNewsNetworkErrorUsesCenteredAlertCard(t *testing.T) {
 	if control == nil {
 		t.Fatal("network error card should offer a retry button")
 	}
-	button, ok := control.(*toolbarButton)
+	button, ok := control.(*tappable)
 	if !ok {
-		t.Fatalf("retry control = %T, want compact toolbar button", control)
+		t.Fatalf("retry control = %T, want compact accessible action", control)
 	}
-	if got, want := button.MinSize(), fyne.NewSize(28, 28); got != want {
-		t.Errorf("retry button size = %v, want compact toolbar size %v", got, want)
+	if got, want := button.AccessibilityLabel(), "Tentar novamente"; got != want {
+		t.Errorf("retry button accessible label = %q, want %q", got, want)
 	}
-	if findRoundedAlertSurface(view.list) == nil {
+	if got, want := button.AccessibilityRole(), fyne.AccessibleRoleButton; got != want {
+		t.Errorf("retry button accessibility role = %q, want %q", got, want)
+	}
+	buttonText := findCanvasText(button, "Tentar novamente")
+	if buttonText == nil {
+		t.Fatal("retry button should render its compact label")
+	}
+	if buttonText.TextSize != typographyMetadata.size {
+		t.Errorf("retry button text size = %v, want discreet size %v", buttonText.TextSize, typographyMetadata.size)
+	}
+	if got := button.MinSize().Height; got > 18 {
+		t.Errorf("retry button minimum height = %v, want compact height no greater than 18", got)
+	}
+	for _, text := range []string{"Falha ao carregar notícias", "Verifique sua conexão e tente novamente."} {
+		message := findNewsRichTextWithText(view.list, text)
+		if message == nil {
+			t.Errorf("network error card should include %q", text)
+			continue
+		}
+		segment, ok := message.Segments[0].(*widget.TextSegment)
+		if !ok {
+			t.Errorf("network error text %q has no text segment", text)
+			continue
+		}
+		if segment.Style.Alignment != fyne.TextAlignLeading {
+			t.Errorf("network error text %q alignment = %v, want leading", text, segment.Style.Alignment)
+		}
+	}
+	if surface := findRoundedAlertSurface(view.list); surface == nil || surface.CornerRadius < designRadiusSurface {
 		t.Fatal("network error should be presented on a rounded highlighted surface")
+	}
+	if got := view.list.Objects[0].MinSize().Height; got > 100 {
+		t.Errorf("network error card height = %v, want a compact card no taller than 100", got)
+	}
+}
+
+func TestNewsNetworkErrorCardSurvivesThemeChange(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+	view := &newsView{
+		app:           app,
+		content:       container.NewVBox(),
+		list:          container.NewVBox(),
+		title:         canvas.NewText("", color.Black),
+		brandIcon:     widget.NewIcon(icEye),
+		count:         canvas.NewText("", color.Black),
+		footerDot:     canvas.NewText("", color.Black),
+		updated:       canvas.NewText("", color.Black),
+		statusIsError: true,
+		refreshAction: func() {},
+	}
+	view.showNetworkError()
+	view.refreshTheme(theme.VariantDark)
+
+	control := findNewsActionControl(view.list, "Tentar novamente")
+	button, ok := control.(*tappable)
+	if !ok {
+		t.Fatalf("retry control after theme change = %T, want compact accessible action", control)
+	}
+	if got, want := button.AccessibilityRole(), fyne.AccessibleRoleButton; got != want {
+		t.Errorf("retry button accessibility role after theme change = %q, want %q", got, want)
+	}
+	if findNewsRichTextWithText(view.list, "Verifique sua conexão e tente novamente.") == nil {
+		t.Error("network error explanation should remain visible after theme change")
+	}
+}
+
+func TestCacheErrorNoticeUsesCompactFullWidthLayout(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	card := cacheErrorNotice(theme.VariantLight, func() {})
+	for _, text := range []string{"Sem conexão", "Mostrando artigos salvos"} {
+		message := findNewsRichTextWithText(card, text)
+		if message == nil {
+			t.Errorf("cached-news notice should include %q", text)
+			continue
+		}
+		segment, ok := message.Segments[0].(*widget.TextSegment)
+		if !ok {
+			t.Errorf("cached-news text %q has no text segment", text)
+			continue
+		}
+		if segment.Style.Alignment != fyne.TextAlignLeading {
+			t.Errorf("cached-news text %q alignment = %v, want leading", text, segment.Style.Alignment)
+		}
+	}
+	button, ok := findNewsActionControl(card, "Tentar novamente").(*tappable)
+	if !ok {
+		t.Fatalf("cached-news retry control = %T, want compact accessible action", findNewsActionControl(card, "Tentar novamente"))
+	}
+	if got, want := button.AccessibilityLabel(), "Tentar novamente"; got != want {
+		t.Errorf("cached-news retry accessible label = %q, want %q", got, want)
+	}
+	buttonText := findCanvasText(button, "Tentar novamente")
+	if buttonText == nil || buttonText.TextSize != typographyMetadata.size {
+		t.Errorf("cached-news retry label = %v, want text size %v", buttonText, typographyMetadata.size)
+	}
+	if got := button.MinSize().Height; got > 18 {
+		t.Errorf("cached-news retry minimum height = %v, want compact height no greater than 18", got)
+	}
+	if got := card.MinSize().Height; got > 80 {
+		t.Errorf("cached-news card minimum height = %v, want compact height no greater than 80", got)
+	}
+
+	window := fyneTest.NewTempWindow(t, container.NewVBox(card))
+	window.Resize(fyne.NewSize(400, 180))
+	window.Show()
+	surface := findRoundedAlertSurface(card)
+	if surface == nil {
+		t.Fatal("cached-news notice should use a rounded surface")
+	}
+	if got := surface.Size().Width; got < 360 {
+		t.Errorf("cached-news card width = %v, want it to fill the available horizontal space", got)
+	}
+}
+
+func TestNewsStatusCardActionIsInsetAndContentsAreVerticallyCentered(t *testing.T) {
+	for _, test := range []struct {
+		name    string
+		variant fyne.ThemeVariant
+	}{
+		{name: "light", variant: theme.VariantLight},
+		{name: "dark", variant: theme.VariantDark},
+	} {
+		t.Run(test.name, func(t *testing.T) {
+			variant := test.variant
+			app := fyneTest.NewApp()
+			app.Settings().SetTheme(NewTheme())
+			t.Cleanup(app.Quit)
+
+			card := cacheErrorNotice(variant, func() {})
+			window := fyneTest.NewTempWindow(t, container.NewVBox(card))
+			window.Resize(fyne.NewSize(400, 180))
+			window.Show()
+
+			cardSurface := findRoundedAlertSurface(card)
+			if cardSurface == nil {
+				t.Fatal("status card should have a rounded surface")
+			}
+			actionSurface := findNewsStatusActionSurface(card)
+			if actionSurface == nil {
+				t.Fatal("retry action should have its own rounded highlighted surface")
+			}
+			cardColor := color.NRGBAModel.Convert(cardSurface.FillColor).(color.NRGBA)
+			actionColor := color.NRGBAModel.Convert(actionSurface.FillColor).(color.NRGBA)
+			maxChannelDifference := 0
+			for _, difference := range []int{
+				int(actionColor.R) - int(cardColor.R),
+				int(actionColor.G) - int(cardColor.G),
+				int(actionColor.B) - int(cardColor.B),
+			} {
+				if difference < 0 {
+					difference = -difference
+				}
+				if difference > maxChannelDifference {
+					maxChannelDifference = difference
+				}
+			}
+			if maxChannelDifference == 0 || maxChannelDifference > 24 {
+				t.Errorf("retry surface contrast = %v, want subtle contrast with card surface %v", actionColor, cardColor)
+			}
+
+			button := findNewsActionControl(card, "Tentar novamente")
+			if button == nil {
+				t.Fatal("status card should contain its retry button")
+			}
+			maxActionSurfaceHeight := 2*designSpaceLarge + typographyMetadata.size + designSpaceMedium
+			if got := actionSurface.Size().Height; got > maxActionSurfaceHeight {
+				t.Errorf("retry action surface height = %v, want no greater than %v", got, maxActionSurfaceHeight)
+			}
+			buttonSize := button.Size()
+			buttonPosition, found := findNewsObjectPosition(card, button)
+			if !found {
+				t.Fatal("could not find retry button position")
+			}
+			actionSurfacePosition, found := findNewsObjectPosition(card, actionSurface)
+			if !found {
+				t.Fatal("could not find retry surface position")
+			}
+			if buttonPosition.X <= actionSurfacePosition.X || buttonPosition.Y < actionSurfacePosition.Y ||
+				buttonPosition.X+buttonSize.Width >= actionSurfacePosition.X+actionSurface.Size().Width ||
+				buttonPosition.Y+buttonSize.Height > actionSurfacePosition.Y+actionSurface.Size().Height {
+				t.Errorf("retry button bounds %v %v should have padding inside action surface %v %v", buttonPosition, buttonSize, actionSurfacePosition, actionSurface.Size())
+			}
+			retryButton, ok := button.(*tappable)
+			if !ok {
+				t.Fatalf("retry action = %T, want accessible tappable", button)
+			}
+			retryButton.motionReduced = func() bool { return true }
+			retryButton.MouseIn(nil)
+			hoverColor := color.NRGBAModel.Convert(retryButton.background.FillColor).(color.NRGBA)
+			if hoverColor.R <= actionColor.R || hoverColor.G <= actionColor.G || hoverColor.B <= actionColor.B {
+				t.Errorf("retry hover color = %v, want a brighter color than its surface %v", hoverColor, actionColor)
+			}
+			retryButton.MouseOut()
+			leftInset := buttonPosition.X - actionSurfacePosition.X
+			topInset := buttonPosition.Y - actionSurfacePosition.Y
+			rightInset := actionSurfacePosition.X + actionSurface.Size().Width - (buttonPosition.X + buttonSize.Width)
+			bottomInset := actionSurfacePosition.Y + actionSurface.Size().Height - (buttonPosition.Y + buttonSize.Height)
+			for side, inset := range map[string]float32{
+				"left": leftInset, "top": topInset, "right": rightInset, "bottom": bottomInset,
+			} {
+				if inset != designSpaceLarge {
+					t.Errorf("retry button %s inset = %v, want balanced padding of %v on all sides", side, inset, designSpaceLarge)
+				}
+			}
+
+			title := findNewsRichTextWithText(card, "Sem conexão")
+			description := findNewsRichTextWithText(card, "Mostrando artigos salvos")
+			if title == nil || description == nil {
+				t.Fatal("status card should contain both title and description")
+			}
+			titlePosition, found := findNewsObjectPosition(card, title)
+			if !found {
+				t.Fatal("could not find title position")
+			}
+			descriptionPosition, found := findNewsObjectPosition(card, description)
+			if !found {
+				t.Fatal("could not find description position")
+			}
+			textGap := descriptionPosition.Y - (titlePosition.Y + title.Size().Height)
+			if textGap > -designSpaceSection {
+				t.Errorf("title-to-description gap = %v, want at most %v to match the selected-source rows", textGap, -designSpaceSection)
+			}
+
+			icon := findNewsStatusIcon(card, iconForAction(iconOffline, variant).Name())
+			if icon == nil {
+				t.Fatal("status card should contain its offline icon")
+			}
+			iconPosition, found := findNewsObjectPosition(card, icon)
+			if !found {
+				t.Fatal("could not find offline icon position")
+			}
+			cardSurfacePosition, found := findNewsObjectPosition(card, cardSurface)
+			if !found {
+				t.Fatal("could not find card surface position")
+			}
+			cardCenter := cardSurfacePosition.Y + cardSurface.Size().Height/2
+			textCenter := (titlePosition.Y + descriptionPosition.Y + description.Size().Height) / 2
+			for name, center := range map[string]float32{
+				"icon":   iconPosition.Y + icon.Size().Height/2,
+				"text":   textCenter,
+				"button": buttonPosition.Y + buttonSize.Height/2,
+			} {
+				if difference := center - cardCenter; difference < -1 || difference > 1 {
+					t.Errorf("%s center y = %v, want card center y %v", name, center, cardCenter)
+				}
+			}
+		})
+	}
+}
+
+func TestNewsStateCardsShareHighlightedSurface(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	emptyState := &newsView{list: container.NewVBox()}
+	emptyState.showActionMessage(
+		"Adicione uma fonte RSS para começar.",
+		theme.ColorNameDisabled,
+		"Gerenciar fontes",
+		iconSettings,
+		func() {},
+	)
+
+	cards := map[string]fyne.CanvasObject{
+		"erro de rede": func() fyne.CanvasObject {
+			view := &newsView{app: app, list: container.NewVBox(), refreshAction: func() {}}
+			view.showNetworkError()
+			return view.list
+		}(),
+		"estado vazio":    emptyState.list,
+		"aviso com cache": cacheErrorNotice(theme.VariantLight, func() {}),
+	}
+	wantColor := color.NRGBAModel.Convert(settingsSurfaceColor(theme.VariantLight)).(color.NRGBA)
+	for name, card := range cards {
+		t.Run(name, func(t *testing.T) {
+			surface := findRoundedAlertSurface(card)
+			if surface == nil {
+				t.Fatal("state should use a highlighted rounded surface")
+			}
+			if surface.CornerRadius != designRadiusSurface {
+				t.Errorf("card corner radius = %v, want shared radius %v", surface.CornerRadius, designRadiusSurface)
+			}
+			if got := color.NRGBAModel.Convert(surface.FillColor).(color.NRGBA); got != wantColor {
+				t.Errorf("card background = %v, want shared surface color %v", got, wantColor)
+			}
+		})
 	}
 }
 
@@ -313,6 +603,62 @@ func findRoundedAlertSurface(object fyne.CanvasObject) *canvas.Rectangle {
 		return findRoundedAlertSurface(current.content)
 	}
 	return nil
+}
+
+func findNewsStatusActionSurface(object fyne.CanvasObject) *canvas.Rectangle {
+	if rectangle, ok := object.(*canvas.Rectangle); ok && rectangle.CornerRadius == designRadiusChip {
+		return rectangle
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if surface := findNewsStatusActionSurface(child); surface != nil {
+				return surface
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findNewsStatusActionSurface(current.content)
+	}
+	return nil
+}
+
+func findNewsStatusIcon(object fyne.CanvasObject, name string) *canvas.Image {
+	if image, ok := object.(*canvas.Image); ok && image.Resource.Name() == name {
+		return image
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if image := findNewsStatusIcon(child, name); image != nil {
+				return image
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findNewsStatusIcon(current.content, name)
+	}
+	return nil
+}
+
+func findNewsObjectPosition(root fyne.CanvasObject, target fyne.CanvasObject) (fyne.Position, bool) {
+	return findNewsObjectPositionAt(root, target, fyne.Position{})
+}
+
+func findNewsObjectPositionAt(object fyne.CanvasObject, target fyne.CanvasObject, parentPosition fyne.Position) (fyne.Position, bool) {
+	position := fyne.NewPos(parentPosition.X+object.Position().X, parentPosition.Y+object.Position().Y)
+	if object == target {
+		return position, true
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if foundPosition, found := findNewsObjectPositionAt(child, target, position); found {
+				return foundPosition, true
+			}
+		}
+	}
+	if current, ok := object.(*tappable); ok {
+		return findNewsObjectPositionAt(current.content, target, position)
+	}
+	return fyne.Position{}, false
 }
 
 func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
@@ -337,7 +683,7 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			action:         "Gerenciar fontes",
 			usesSettings:   true,
 			showActionIcon: true,
-			colorName:      theme.ColorNameDisabled,
+			colorName:      theme.ColorNameForeground,
 			icon:           iconSettings,
 			richMessage:    "Adicione uma fonte RSS para começar.",
 		},
@@ -346,8 +692,8 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			sources:        []string{"https://example.com/feed.xml"},
 			message:        "Nenhum artigo por aqui ainda.",
 			action:         "Atualizar notícias",
-			showActionIcon: false,
-			colorName:      theme.ColorNameDisabled,
+			showActionIcon: true,
+			colorName:      theme.ColorNameForeground,
 			icon:           iconRefresh,
 			richMessage:    "Nenhum artigo por aqui ainda.",
 		},
@@ -357,8 +703,8 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			err:            errors.New("private backend diagnostic"),
 			message:        "Falha ao carregar notícias",
 			action:         "Tentar novamente",
-			showActionIcon: true,
-			colorName:      statusMetadataColorName,
+			showActionIcon: false,
+			colorName:      theme.ColorNameForeground,
 			icon:           iconRefresh,
 			richMessage:    "Falha ao carregar notícias",
 		},
@@ -368,11 +714,11 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			snapshot:       articleSnapshot{Articles: []news.Article{article}, Total: 1},
 			err:            errors.New("private backend diagnostic"),
 			action:         "Tentar novamente",
-			showActionIcon: true,
+			showActionIcon: false,
 			showArticle:    true,
-			colorName:      statusMetadataColorName,
+			colorName:      theme.ColorNameForeground,
 			icon:           iconRefresh,
-			richMessage:    "Sem conexão · exibindo notícias salvas",
+			richMessage:    "Sem conexão",
 		},
 	}
 
@@ -420,6 +766,10 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 					actionIcon = button.Icon.Name()
 				}
 				invoke = button.OnTapped
+			case *tappable:
+				actionLabel = button.AccessibilityLabel()
+				actionRole = button.AccessibilityRole()
+				invoke = func() { button.Tapped(nil) }
 			case *toolbarButton:
 				actionLabel = button.AccessibilityLabel()
 				actionRole = button.AccessibilityRole()
@@ -468,8 +818,8 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 				if !ok {
 					t.Fatal("static state should use a text segment")
 				}
-				if segment.Style.Alignment != fyne.TextAlignCenter {
-					t.Errorf("static state %q message alignment = %v, want centered", test.name, segment.Style.Alignment)
+				if segment.Style.Alignment != fyne.TextAlignLeading {
+					t.Errorf("static state %q message alignment = %v, want leading", test.name, segment.Style.Alignment)
 				}
 			}
 			if test.showArticle && findCanvasText(view.list, article.Title) == nil {
@@ -482,25 +832,11 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 	}
 }
 
-func findNewsActionButton(object fyne.CanvasObject, label string) *accessibleActionButton {
-	if button, ok := object.(*accessibleActionButton); ok && button.Text == label {
-		return button
-	}
-	if current, ok := object.(*fyne.Container); ok {
-		for _, child := range current.Objects {
-			if button := findNewsActionButton(child, label); button != nil {
-				return button
-			}
-		}
-	}
-	if current, ok := object.(*tappable); ok {
-		return findNewsActionButton(current.content, label)
-	}
-	return nil
-}
-
 func findNewsActionControl(object fyne.CanvasObject, label string) fyne.CanvasObject {
 	if button, ok := object.(*accessibleActionButton); ok && button.AccessibilityLabel() == label {
+		return button
+	}
+	if button, ok := object.(*tappable); ok && button.AccessibilityLabel() == label {
 		return button
 	}
 	if button, ok := object.(*toolbarButton); ok && button.AccessibilityLabel() == label {
@@ -526,6 +862,24 @@ func findNewsRichText(object fyne.CanvasObject) *widget.RichText {
 	if current, ok := object.(*fyne.Container); ok {
 		for _, child := range current.Objects {
 			if text := findNewsRichText(child); text != nil {
+				return text
+			}
+		}
+	}
+	return nil
+}
+
+func findNewsRichTextWithText(object fyne.CanvasObject, target string) *widget.RichText {
+	if text, ok := object.(*widget.RichText); ok {
+		for _, segment := range text.Segments {
+			if textSegment, ok := segment.(*widget.TextSegment); ok && textSegment.Text == target {
+				return text
+			}
+		}
+	}
+	if current, ok := object.(*fyne.Container); ok {
+		for _, child := range current.Objects {
+			if text := findNewsRichTextWithText(child, target); text != nil {
 				return text
 			}
 		}
@@ -769,11 +1123,11 @@ func TestNewsViewErrorsUseSemanticErrorColor(t *testing.T) {
 				t.Fatalf("error message = %#v, want a rich text segment", view.list.Objects[0])
 			}
 			segment, ok := body.Segments[0].(*widget.TextSegment)
-			if !ok || segment.Style.ColorName != statusMetadataColorName {
-				t.Errorf("error message color role = %#v, want muted status color %q", body.Segments[0], statusMetadataColorName)
+			if !ok || segment.Style.ColorName != theme.ColorNameForeground {
+				t.Errorf("error message color role = %#v, want prominent foreground color %q", body.Segments[0], theme.ColorNameForeground)
 			}
-			if ok && (segment.Style.SizeName != typographyMetadata.sizeName || segment.Style.TextStyle != typographyMetadata.style) {
-				t.Errorf("error message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyMetadata.sizeName, typographyMetadata.style)
+			if ok && (segment.Style.SizeName != typographyArticleTitle.sizeName || segment.Style.TextStyle != typographyArticleTitle.style) {
+				t.Errorf("error message typography = size %q, style %+v; want size %q, style %+v", segment.Style.SizeName, segment.Style.TextStyle, typographyArticleTitle.sizeName, typographyArticleTitle.style)
 			}
 		}
 	}

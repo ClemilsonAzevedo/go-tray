@@ -25,6 +25,8 @@ func TestActionIconsUseCanonicalSymbolsAndSemanticColors(t *testing.T) {
 		iconInfo:                    {symbol: "info.circle", color: articleMetadataSecondaryColorName},
 		iconClose:                   {symbol: "xmark", color: articleMetadataSecondaryColorName},
 		iconDelete:                  {symbol: "trash", color: theme.ColorNameError},
+		iconWarning:                 {symbol: "exclamationmark.triangle", color: theme.ColorNameWarning},
+		iconOffline:                 {symbol: "wifi.slash", color: articleMetadataSecondaryColorName},
 	}
 	if len(actionIcons) != len(want) {
 		t.Fatalf("configured action symbols = %d, want the explicit set of %d", len(actionIcons), len(want))

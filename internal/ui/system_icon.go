@@ -29,6 +29,7 @@ const (
 	iconClose        iconAction = "close"
 	iconDelete       iconAction = "delete"
 	iconWarning      iconAction = "warning"
+	iconOffline      iconAction = "offline"
 )
 
 type iconDefinition struct {
@@ -50,6 +51,7 @@ var actionIcons = map[iconAction]iconDefinition{
 	iconClose:        {symbol: "xmark", fallback: icClose, color: articleMetadataSecondaryColorName},
 	iconDelete:       {symbol: "trash", fallback: icDelete, color: theme.ColorNameError},
 	iconWarning:      {symbol: "exclamationmark.triangle", fallback: icWarning, color: theme.ColorNameWarning},
+	iconOffline:      {symbol: "wifi.slash", fallback: icWifiSlash, color: articleMetadataSecondaryColorName},
 }
 
 type symbolCacheKey struct {
