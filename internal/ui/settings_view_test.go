@@ -320,7 +320,10 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	if !ok || len(rows.Objects) != 5 {
 		t.Fatalf("source card rows = %#v, want two rows, dividers, and the add action", group.Objects[1])
 	}
-	for i, index := range []int{0, 2} {
+	if _, ok := rows.Objects[0].(*canvas.Rectangle); ok {
+		t.Fatal("source list should not start with a divider")
+	}
+	for i, index := range []int{1, 3} {
 		divider, ok := rows.Objects[index].(*canvas.Rectangle)
 		if !ok {
 			t.Fatalf("source divider %d = %#v, want a themed canvas rectangle", i, rows.Objects[index])
@@ -333,14 +336,15 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 		}
 	}
 	firstSource := findAccessibleSettingsObject(view.rows, "Remover fonte one.example")
+	secondSource := findAccessibleSettingsObject(view.rows, "Remover fonte two.example")
 	addFeed := findAccessibleSettingsObject(view.rows, "Adicionar feed")
-	if firstSource == nil || addFeed == nil {
+	if firstSource == nil || secondSource == nil || addFeed == nil {
 		t.Fatal("source group should contain an accessible source row and add action")
 	}
 	if got, want := view.addButton.label.Text, "Adicionar feed"; got != want {
 		t.Errorf("add-feed action label = %q, want %q without an ellipsis", got, want)
 	}
-	if got, want := rows.Objects[1].MinSize().Height, float32(40); got != want {
+	if got, want := rows.Objects[0].MinSize().Height, float32(40); got != want {
 		t.Errorf("source row height = %v, want %v points", got, want)
 	}
 	if sourcePosition, sourceFound := canvasObjectPosition(view.rows, firstSource); !sourceFound {
@@ -368,7 +372,7 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	if categoryLabel == nil {
 		t.Fatal("source group should show the source's category summary")
 	}
-	sourceRow := rows.Objects[1]
+	sourceRow := rows.Objects[0]
 	categoryPosition, categoryFound := settingsObjectPosition(view.rows, categoryLabel)
 	rowPosition, rowFound := settingsObjectPosition(view.rows, sourceRow)
 	if !categoryFound || !rowFound {
@@ -379,8 +383,65 @@ func TestSettingsSourceListUsesGroupedCardAndTrailingAddAction(t *testing.T) {
 	if categoryCenterY != rowCenterY {
 		t.Errorf("source category center Y = %v, want source row center Y %v", categoryCenterY, rowCenterY)
 	}
+	for _, sourceRow := range []struct {
+		button fyne.CanvasObject
+		index  int
+	}{
+		{button: firstSource, index: 0},
+		{button: secondSource, index: 2},
+	} {
+		buttonPosition, buttonFound := settingsObjectPosition(view.rows, sourceRow.button)
+		row := rows.Objects[sourceRow.index]
+		rowPosition, rowFound := settingsObjectPosition(view.rows, row)
+		if !buttonFound || !rowFound {
+			t.Fatal("source delete button and row should both have a layout position")
+		}
+		buttonCenterY := buttonPosition.Y + sourceRow.button.Size().Height/2
+		rowCenterY := rowPosition.Y + row.Size().Height/2
+		if buttonCenterY != rowCenterY {
+			t.Errorf("source delete button center Y = %v, want source row center Y %v", buttonCenterY, rowCenterY)
+		}
+		deleteButton, ok := sourceRow.button.(*toolbarButton)
+		if !ok {
+			t.Fatalf("source delete action = %T, want toolbar button", sourceRow.button)
+		}
+		iconPosition, iconFound := settingsObjectPosition(deleteButton.content, deleteButton.icon)
+		if !iconFound {
+			t.Fatal("source delete button should contain its icon")
+		}
+		iconCenterY := buttonPosition.Y + iconPosition.Y + deleteButton.icon.Size().Height/2
+		if iconCenterY != rowCenterY {
+			t.Errorf("source delete icon center Y = %v, want source row center Y %v", iconCenterY, rowCenterY)
+		}
+	}
 	if got, want := view.addButton.MinSize().Height, float32(40); got != want {
 		t.Errorf("add-feed action height = %v, want 40-point grouped row", got)
+	}
+}
+
+func TestSettingsEmptySourceListAddsDividerAboveAddActionOnly(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	view := newSourcesView(app, nil, nil)
+	view.content(func() {}, func() {})
+	group := view.rows.Objects[0].(*fyne.Container)
+	rows := group.Objects[1].(*fyne.Container)
+	if got, want := len(rows.Objects), 3; got != want {
+		t.Fatalf("empty source card rows = %d, want empty state, divider, and add action", got)
+	}
+	if _, ok := rows.Objects[0].(*canvas.Rectangle); ok {
+		t.Fatal("empty source list should not start with a divider")
+	}
+	if _, ok := rows.Objects[1].(*canvas.Rectangle); !ok {
+		t.Fatalf("divider above add action = %T, want themed canvas rectangle", rows.Objects[1])
+	}
+	if findSettingsText(view.rows, "Nenhuma fonte cadastrada.") == nil {
+		t.Error("empty source list should retain its empty-state message")
+	}
+	if findAccessibleSettingsObject(view.rows, "Adicionar feed") == nil {
+		t.Error("empty source list should retain the add-feed action")
 	}
 }
 

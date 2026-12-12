@@ -49,7 +49,6 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 	sources := loadSources(v.app)
 	categories := loadCategories(v.app.Preferences())
 	if len(sources) == 0 {
-		rows.Add(categoryDivider(variant))
 		rows.Add(
 			container.NewPadded(
 				labelWithTypography(
@@ -60,7 +59,10 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 			),
 		)
 	}
-	for _, source := range sources {
+	for index, source := range sources {
+		if index > 0 {
+			rows.Add(categoryDivider(variant))
+		}
 		domain := sourceHostname(source)
 		label := labelWithTypography(domain, fyne.TextAlignLeading, typographySettingsRow)
 		label.Wrapping = fyne.TextWrapOff
@@ -87,7 +89,7 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 		)
 		deleteButton.setTransparentRestingBackground()
 		deleteButton.setHoverColor(func() color.Color { return settingsHoverColor(variant) })
-		trailingObjects := []fyne.CanvasObject{deleteButton}
+		trailingObjects := []fyne.CanvasObject{container.NewCenter(deleteButton)}
 		if categoryLabel != nil {
 			trailingObjects = append([]fyne.CanvasObject{categoryLabel}, trailingObjects...)
 		}
@@ -97,8 +99,10 @@ func (v *sourcesView) rebuildSourcesForVariant(variant fyne.ThemeVariant) {
 			container.New(settingsSourceLabelLayout{}, label),
 		)
 		rowContent := container.NewBorder(nil, nil, nil, trailing, labelCell)
-		rows.Add(categoryDivider(variant))
 		rows.Add(settingsListRow(rowContent))
+	}
+	if len(rows.Objects) > 0 {
+		rows.Add(categoryDivider(variant))
 	}
 	rows.Add(container.NewStack(settingsListRow(v.addButton), v.addForm))
 	v.rows.Objects = []fyne.CanvasObject{categoryCard(rows, variant)}
