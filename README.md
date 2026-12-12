@@ -32,6 +32,8 @@ As fontes, o estado de leitura, a opção de texto maior e a cópia local das no
 
 O [site oficial](https://look-news.clema.dev/#instalacao) é o ponto de partida para baixar o Look News. As [Releases do GitHub](https://github.com/ClemilsonAzevedo/go-tray/releases/latest) incluem pacotes macOS Apple Silicon (`arm64`) e Intel (`x86_64`) em `.dmg` e `.zip`, além de Windows 10/11 (`amd64` e `arm64`) em `.zip`. Cada release inclui `SHA256SUMS.txt` para conferir os downloads.
 
+Cada push para `main` cria ou atualiza a tag da data atual em UTC para o commit enviado. A publicação dos pacotes é iniciada automaticamente quando a versão declarada nos metadados do app corresponde à data da tag.
+
 ### Instalação manual no macOS
 
 1. Baixe na página de [Releases](https://github.com/ClemilsonAzevedo/go-tray/releases/latest) o `.dmg` ou `.zip` correspondente ao processador do seu Mac.

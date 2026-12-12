@@ -1,0 +1,67 @@
+name: Update main daily tag
+
+on:
+  push:
+    branches:
+      - main
+
+permissions:
+  actions: write
+  contents: write
+
+concurrency:
+  group: main-daily-tag
+  cancel-in-progress: true
+
+jobs:
+  update-tag:
+    name: Create or update today's tag
+    runs-on: ubuntu-latest
+    steps:
+      - name: Check out main commit
+        uses: actions/checkout@v4
+
+      - name: Update daily tag and check release version
+        id: tag
+        env:
+          PUSHED_SHA: ${{ github.sha }}
+        run: |
+          set -euo pipefail
+
+          release_date="$(date -u +'%Y.%m.%d')"
+          release_tag="v${release_date}"
+          IFS='.' read -r year month day <<< "$release_date"
+          expected_version="${year}.$((10#$month)).$((10#$day))"
+
+          git config user.name 'github-actions[bot]'
+          git config user.email '41898282+github-actions[bot]@users.noreply.github.com'
+          git tag --force --annotate "$release_tag" --message "Look News $release_tag" "$PUSHED_SHA"
+          git push --force origin "refs/tags/${release_tag}"
+
+          app_versions=(
+            "$(sed -nE 's/^Version = "([^"]+)"$/\1/p' FyneApp.toml)"
+            "$(sed -nE 's/^Version = "([^"]+)"$/\1/p' cmd/look-news/FyneApp.toml)"
+            "$(sed -nE 's/^[[:space:]]*appVersion[[:space:]]*=[[:space:]]*"([^"]+)".*/\1/p' internal/ui/window_helpers.go)"
+          )
+
+          release_ready=true
+          for app_version in "${app_versions[@]}"; do
+            if [[ "$app_version" != "$expected_version" ]]; then
+              release_ready=false
+              break
+            fi
+          done
+
+          echo "tag=$release_tag" >> "$GITHUB_OUTPUT"
+          echo "release_ready=$release_ready" >> "$GITHUB_OUTPUT"
+
+          if [[ "$release_ready" != true ]]; then
+            echo "::notice title=Release skipped::Updated $release_tag, but app versions must equal $expected_version to publish."
+          fi
+
+      - name: Start release workflow
+        if: steps.tag.outputs.release_ready == 'true'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          RELEASE_TAG: ${{ steps.tag.outputs.tag }}
+        run: gh workflow run release.yml --ref main --field "release_tag=$RELEASE_TAG"
