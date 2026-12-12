@@ -12,21 +12,39 @@ import (
 //go:embed assets/icon.png
 var iconPNG []byte
 
+//go:embed assets/windows-icon.png
+var windowsIconPNG []byte
+
 func appIcon() fyne.Resource {
 	return fyne.NewStaticResource("icon.png", iconPNG)
 }
 
-func trayIcon() fyne.Resource {
-	if runtime.GOOS == "darwin" {
-		return trayIconResource(ui.TrayState{}, 0, false)
+func windowsAppIcon() fyne.Resource {
+	return fyne.NewStaticResource("windows-icon.png", windowsIconPNG)
+}
+
+func appIconForPlatform(goos string) fyne.Resource {
+	if goos == "windows" {
+		return windowsAppIcon()
 	}
 	return appIcon()
+}
+
+func trayIcon() fyne.Resource {
+	return trayIconForPlatform(runtime.GOOS)
+}
+
+func trayIconForPlatform(goos string) fyne.Resource {
+	if goos == "darwin" {
+		return trayIconResource(ui.TrayState{}, 0, false)
+	}
+	return appIconForPlatform(goos)
 }
 
 // setupTray configures the tray icon, popup and app command menu.
 func setupTray(a fyne.App, desk desktop.App, w fyne.Window, commands ui.Commands, controller *trayIconController) {
 	desk.SetSystemTrayIcon(trayIcon())
-	if runtime.GOOS == "darwin" && controller != nil {
+	if supportsDynamicTrayIcon(runtime.GOOS) && controller != nil {
 		controller.Attach(desk.SetSystemTrayIcon)
 	}
 	desk.SetSystemTrayWindow(w)

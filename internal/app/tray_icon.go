@@ -45,13 +45,17 @@ type trayIconController struct {
 
 func newTrayIconController() *trayIconController {
 	return &trayIconController{
-		supported:          runtime.GOOS == "darwin",
+		supported:          supportsDynamicTrayIcon(runtime.GOOS),
 		shouldReduceMotion: shouldReduceTrayMotion,
 		dispatch:           func(run func()) { fyne.Do(run) },
 		startDelay:         trayIconAnimationDelay,
 		frameInterval:      trayIconFrameInterval,
 		motionPollInterval: trayMotionPollInterval,
 	}
+}
+
+func supportsDynamicTrayIcon(goos string) bool {
+	return goos == "darwin" || goos == "windows"
 }
 
 func shouldReduceTrayMotion() bool {

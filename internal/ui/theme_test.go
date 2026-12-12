@@ -2,7 +2,6 @@ package ui
 
 import (
 	"image/color"
-	"math"
 	"runtime"
 	"testing"
 
@@ -11,6 +10,7 @@ import (
 	fyneTest "fyne.io/fyne/v2/test"
 	"fyne.io/fyne/v2/theme"
 	"github.com/clemilsonazevedo/look-news/go-tray/internal/native"
+	"github.com/clemilsonazevedo/look-news/go-tray/internal/testutil"
 )
 
 func TestThemeUsesOpaqueSystemBackground(t *testing.T) {
@@ -43,7 +43,7 @@ func TestThemeTextContrastMeetsAccessibleMinimum(t *testing.T) {
 				{articleMetadataTertiaryColorName, look.Color(articleMetadataTertiaryColorName, variant)},
 				{statusMetadataColorName, look.Color(statusMetadataColorName, variant)},
 			} {
-				if ratio := contrastRatio(
+				if ratio := testutil.ContrastRatio(
 					color.NRGBAModel.Convert(text.color).(color.NRGBA),
 					color.NRGBAModel.Convert(background).(color.NRGBA),
 				); ratio < 4.5 {
@@ -58,11 +58,9 @@ func TestThemeUsesNativeColorsOrFyneSemanticFallbacks(t *testing.T) {
 	look := NewTheme()
 	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
 		palette, available := native.ResolveSemanticPalette(variant == theme.VariantDark)
-		if runtime.GOOS == "darwin" && !available {
-			t.Fatalf("native semantic palette for variant %v is unavailable on macOS", variant)
-		}
-		if runtime.GOOS != "darwin" && available {
-			t.Fatalf("native semantic palette for variant %v should be unavailable outside macOS", variant)
+		wantAvailable := runtime.GOOS == "darwin" || runtime.GOOS == "windows"
+		if available != wantAvailable {
+			t.Fatalf("native semantic palette for variant %v available = %v, want %v on %s", variant, available, wantAvailable, runtime.GOOS)
 		}
 		for _, test := range []struct {
 			name     fyne.ThemeColorName
@@ -120,7 +118,7 @@ func TestThemeUsesMutedErrorColorForBothVariants(t *testing.T) {
 			t.Errorf("error color for variant %v alpha = %d, want unchanged alpha %d", variant, got.A, baseColor.A)
 		}
 		background := color.NRGBAModel.Convert(look.Color(theme.ColorNameBackground, variant)).(color.NRGBA)
-		if ratio := contrastRatio(got, background); ratio < 4.5 {
+		if ratio := testutil.ContrastRatio(got, background); ratio < 4.5 {
 			t.Errorf("error text contrast for variant %v = %.2f:1, want at least 4.5:1", variant, ratio)
 		}
 	}
@@ -130,26 +128,6 @@ func colorChroma(value color.NRGBA) uint8 {
 	minChannel := min(value.R, value.G, value.B)
 	maxChannel := max(value.R, value.G, value.B)
 	return maxChannel - minChannel
-}
-
-func contrastRatio(first, second color.NRGBA) float64 {
-	firstLuminance := relativeLuminance(first)
-	secondLuminance := relativeLuminance(second)
-	if firstLuminance < secondLuminance {
-		firstLuminance, secondLuminance = secondLuminance, firstLuminance
-	}
-	return (firstLuminance + 0.05) / (secondLuminance + 0.05)
-}
-
-func relativeLuminance(value color.NRGBA) float64 {
-	linear := func(channel uint8) float64 {
-		component := float64(channel) / 0xFF
-		if component <= 0.04045 {
-			return component / 12.92
-		}
-		return math.Pow((component+0.055)/1.055, 2.4)
-	}
-	return 0.2126*linear(value.R) + 0.7152*linear(value.G) + 0.0722*linear(value.B)
 }
 
 func TestThemeHidesScrollBarsAndBuiltInShadows(t *testing.T) {
@@ -281,7 +259,7 @@ func TestThemeUses22PointInlineIcons(t *testing.T) {
 	}
 }
 
-func TestTypographyRolesUseConsistentThemeSizesAndDefaultFonts(t *testing.T) {
+func TestTypographyRolesUseConsistentThemeSizesAndSystemFontFallback(t *testing.T) {
 	for _, test := range []struct {
 		name string
 		role typographyRole
@@ -309,9 +287,12 @@ func TestTypographyRolesUseConsistentThemeSizesAndDefaultFonts(t *testing.T) {
 
 	for _, style := range []fyne.TextStyle{{}, {Bold: true}, {Italic: true}} {
 		got := lookTheme{}.Font(style)
-		want := theme.DefaultTheme().Font(style)
+		want := native.SystemFontResource(style)
+		if want == nil {
+			want = theme.DefaultTheme().Font(style)
+		}
 		if got == nil || want == nil || got.Name() != want.Name() || string(got.Content()) != string(want.Content()) {
-			t.Errorf("font for style %+v = %v, want default Fyne font %v", style, got, want)
+			t.Errorf("font for style %+v = %v, want system font or Fyne fallback %v", style, got, want)
 		}
 	}
 }

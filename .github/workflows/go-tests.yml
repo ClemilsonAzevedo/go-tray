@@ -30,3 +30,55 @@ jobs:
 
       - name: Run accessibility tests
         run: make test-accessibility
+
+  verify-windows:
+    name: Verify Windows amd64 and installer
+    runs-on: windows-latest
+    steps:
+      - name: Check out source
+        uses: actions/checkout@v4
+
+      - name: Set up Go
+        uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
+          cache-dependency-path: go.sum
+
+      - name: Install MinGW x64 compiler
+        uses: msys2/setup-msys2@v2
+        with:
+          msystem: MINGW64
+          update: true
+          install: mingw-w64-x86_64-gcc
+
+      - name: Run Windows Go validation
+        shell: pwsh
+        run: |
+          $compiler = (Get-Command gcc -CommandType Application).Source
+          $machine = (& $compiler -dumpmachine).Trim()
+          if ($LASTEXITCODE -ne 0 -or $machine -notmatch '^x86_64.*mingw') {
+            throw "Unexpected Windows C compiler target: $machine"
+          }
+          $env:CC = $compiler
+          $env:CGO_ENABLED = '1'
+          $env:CGO_LDFLAGS = '-static'
+          go vet ./...
+          if ($LASTEXITCODE -ne 0) { throw 'go vet failed.' }
+          go test ./...
+          if ($LASTEXITCODE -ne 0) { throw 'go test failed.' }
+          go test -tags accessibility ./...
+          if ($LASTEXITCODE -ne 0) { throw 'Accessibility tests failed.' }
+          go build ./...
+          if ($LASTEXITCODE -ne 0) { throw 'go build failed.' }
+
+      - name: Parse PowerShell and test installer transactions
+        shell: pwsh
+        run: |
+          $tokens = $null
+          $parseErrors = $null
+          [System.Management.Automation.Language.Parser]::ParseFile((Resolve-Path '.\install.ps1').Path, [ref]$tokens, [ref]$parseErrors) | Out-Null
+          if ($parseErrors.Count -gt 0) {
+            $parseErrors | Format-List | Out-String | Write-Error
+            throw 'install.ps1 contains PowerShell syntax errors.'
+          }
+          & .\tests\install-tests.ps1
