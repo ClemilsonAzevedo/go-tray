@@ -175,12 +175,20 @@ jobs:
         if: matrix.arch == 'amd64'
         shell: pwsh
         run: |
-          $compiler = (Get-Command gcc -CommandType Application).Source
+          $compiler = Get-Command gcc -CommandType Application -All |
+            Where-Object { $_.Source -match '[\\/]mingw64[\\/]bin[\\/]gcc\.exe$' } |
+            Select-Object -First 1 -ExpandProperty Source
+          if (-not $compiler) {
+            throw 'Could not find the MSYS2 MINGW64 gcc compiler.'
+          }
           $machine = (& $compiler -dumpmachine).Trim()
           if ($LASTEXITCODE -ne 0 -or $machine -notmatch '^x86_64.*mingw') {
             throw "Unexpected x64 compiler target: $machine"
           }
-          $objdump = (Get-Command objdump -CommandType Application).Source
+          $objdump = Join-Path (Split-Path -Parent $compiler) 'objdump.exe'
+          if (-not (Test-Path -LiteralPath $objdump -PathType Leaf)) {
+            throw 'Could not find objdump next to the MSYS2 MINGW64 compiler.'
+          }
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "TARGET_CC=$compiler"
           Add-Content -LiteralPath $env:GITHUB_ENV -Value "TARGET_OBJDUMP=$objdump"
 
