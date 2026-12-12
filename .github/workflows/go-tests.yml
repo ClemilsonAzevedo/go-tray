@@ -12,11 +12,11 @@ permissions:
   contents: read
 
 jobs:
-  verify:
-    name: Verify Go
+  verify-macos:
+    name: Verify macOS
     runs-on: macos-latest
     steps:
-      - name: Check out source
+      - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Set up Go
@@ -25,17 +25,17 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Run verification
+      - name: Run Go verification
         run: make verify
 
       - name: Run accessibility tests
         run: make test-accessibility
 
   verify-windows:
-    name: Verify Windows amd64 and installer
+    name: Verify Windows (amd64)
     runs-on: windows-latest
     steps:
-      - name: Check out source
+      - name: Check out repository
         uses: actions/checkout@v4
 
       - name: Set up Go
@@ -44,14 +44,14 @@ jobs:
           go-version-file: go.mod
           cache-dependency-path: go.sum
 
-      - name: Install MinGW x64 compiler
+      - name: Install MinGW x64 toolchain
         uses: msys2/setup-msys2@v2
         with:
           msystem: MINGW64
           update: true
           install: mingw-w64-x86_64-gcc
 
-      - name: Run Windows Go validation
+      - name: Configure MinGW compiler
         shell: pwsh
         run: |
           $compiler = Get-Command gcc -CommandType Application -All |
@@ -64,19 +64,35 @@ jobs:
           if ($LASTEXITCODE -ne 0 -or $machine -notmatch '^x86_64.*mingw') {
             throw "Unexpected Windows C compiler target: $machine"
           }
-          $env:CC = $compiler
-          $env:CGO_ENABLED = '1'
-          $env:CGO_LDFLAGS = '-static'
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value "CC=$compiler"
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CGO_ENABLED=1'
+          Add-Content -LiteralPath $env:GITHUB_ENV -Value 'CGO_LDFLAGS=-static'
+
+      - name: Run go vet
+        shell: pwsh
+        run: |
           go vet ./...
           if ($LASTEXITCODE -ne 0) { throw 'go vet failed.' }
+
+      - name: Run Go tests
+        shell: pwsh
+        run: |
           go test ./...
           if ($LASTEXITCODE -ne 0) { throw 'go test failed.' }
+
+      - name: Run accessibility tests
+        shell: pwsh
+        run: |
           go test -tags accessibility ./...
           if ($LASTEXITCODE -ne 0) { throw 'Accessibility tests failed.' }
+
+      - name: Build Go packages
+        shell: pwsh
+        run: |
           go build ./...
           if ($LASTEXITCODE -ne 0) { throw 'go build failed.' }
 
-      - name: Parse PowerShell and test installer transactions
+      - name: Validate installer PowerShell syntax
         shell: pwsh
         run: |
           $tokens = $null
@@ -86,4 +102,8 @@ jobs:
             $parseErrors | Format-List | Out-String | Write-Error
             throw 'install.ps1 contains PowerShell syntax errors.'
           }
+
+      - name: Test installer transactions
+        shell: pwsh
+        run: |
           & .\tests\install-tests.ps1

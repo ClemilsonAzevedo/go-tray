@@ -137,10 +137,12 @@ try {
 		[System.IO.File]::SetUnixFileMode($failedFyne, $permissions -bor [System.IO.UnixFileMode]::UserExecute)
 	}
 	Assert-Throws { Invoke-FynePackage -FyneExecutable $failedFyne -SourceDirectory $projectDirectory -IconPath $testRoot } 'falhou'
+	Assert-Equal $LASTEXITCODE 23 'Expected Fyne package failure exit code'
 	Assert-Equal (Get-Content -LiteralPath $installedExecutable -Raw) 'updated-executable' 'Installed executable after build failure'
 	Assert-Equal (Get-Content -LiteralPath $installedShortcut -Raw) 'updated-shortcut' 'Installed shortcut after build failure'
 
 	Write-Host 'PowerShell installer tests passed.'
 } finally {
 	Remove-Item -LiteralPath $testRoot -Recurse -Force
+	$global:LASTEXITCODE = 0
 }
