@@ -213,17 +213,15 @@ func nativeMonitorGeometry(hwnd uintptr) (pixelRect, pixelRect, windowsTaskbarGe
 
 func nativeTaskbarGeometry(activeMonitor uintptr, monitorBounds pixelRect) windowsTaskbarGeometry {
 	autoHide := nativeTaskbarIsAutoHidden()
-	if rect, ok := nativeSystemTaskbarRect(activeMonitor); ok {
-		return windowsTaskbarGeometry{bounds: rect, autoHide: autoHide}
-	}
-
+	var autoHideBounds pixelRect
+	var hasAutoHideBounds bool
 	if autoHide {
-		if rect, ok := nativeAutoHideTaskbarRect(activeMonitor, monitorBounds); ok {
-			return windowsTaskbarGeometry{bounds: rect, autoHide: true}
-		}
+		autoHideBounds, hasAutoHideBounds = nativeAutoHideTaskbarRect(activeMonitor, monitorBounds)
 	}
 
-	return windowsTaskbarGeometry{}
+	systemBounds, hasSystemBounds := nativeSystemTaskbarRect(activeMonitor)
+	bounds, ok := preferredTaskbarRect(autoHide, systemBounds, hasSystemBounds, autoHideBounds, hasAutoHideBounds)
+	return windowsTaskbarGeometry{bounds: bounds, autoHide: autoHide && ok}
 }
 
 func nativeSystemTaskbarRect(activeMonitor uintptr) (pixelRect, bool) {
