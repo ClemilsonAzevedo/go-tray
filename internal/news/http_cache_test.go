@@ -72,6 +72,7 @@ func TestNewsClientRevalidatesCachedResponseWithETag(t *testing.T) {
 	client := &Client{baseURL: server.URL, httpClient: server.Client()}
 	sources := []string{"https://one.example/feed.xml"}
 	var firstFetchedAt time.Time
+	var validatedFetchedAt time.Time
 	for index := range 2 {
 		response, err := client.FetchArticles(context.Background(), sources)
 		if err != nil {
@@ -82,12 +83,22 @@ func TestNewsClientRevalidatesCachedResponseWithETag(t *testing.T) {
 		}
 		if index == 0 {
 			firstFetchedAt = response.FetchedAt
-		} else if !response.FetchedAt.After(firstFetchedAt) {
-			t.Fatalf("304 validation time = %s, want after initial response time %s", response.FetchedAt, firstFetchedAt)
+		} else {
+			if response.FetchedAt.Before(firstFetchedAt) {
+				t.Fatalf("304 validation time = %s, want no earlier than initial response time %s", response.FetchedAt, firstFetchedAt)
+			}
+			validatedFetchedAt = response.FetchedAt
 		}
 	}
+	response, err := client.FetchArticles(context.Background(), sources)
+	if err != nil {
+		t.Fatalf("fetch revalidated response: %v", err)
+	}
+	if !response.FetchedAt.Equal(validatedFetchedAt) {
+		t.Fatalf("fresh response timestamp = %s, want 304 validation time %s", response.FetchedAt, validatedFetchedAt)
+	}
 	if requests != 2 {
-		t.Fatalf("request count = %d, want initial request and one conditional revalidation", requests)
+		t.Fatalf("request count = %d, want initial request and one conditional revalidation followed by a fresh cache hit", requests)
 	}
 }
 

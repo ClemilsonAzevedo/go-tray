@@ -15,7 +15,7 @@ import (
 func Run() {
 	a := fyneapp.NewWithID("com.clema.looknews")
 	a.Settings().SetTheme(ui.NewTheme())
-	a.SetIcon(appIcon())
+	a.SetIcon(appIconForPlatform(runtime.GOOS))
 
 	drv, ok := a.Driver().(desktop.Driver)
 	if !ok {
@@ -44,10 +44,13 @@ func Run() {
 		},
 	)
 
-	setupTray(a, desk, w, commands, trayController)
+	setTrayIconOnStarted := setupTray(a, desk, w, commands, trayController)
 
 	a.Lifecycle().SetOnStarted(
 		func() {
+			if setTrayIconOnStarted != nil {
+				setTrayIconOnStarted()
+			}
 			w.Show()
 			w.Hide()
 			native.StartPopoverPositioner(

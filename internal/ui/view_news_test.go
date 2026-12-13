@@ -209,10 +209,11 @@ func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
 	}
 
 	view := &newsView{
-		app:     app,
-		list:    container.NewVBox(),
-		count:   canvas.NewText("1 artigo", color.Black),
-		updated: canvas.NewText("atualizado agora", color.Black),
+		app:          app,
+		list:         container.NewVBox(),
+		count:        canvas.NewText("1 artigo", color.Black),
+		updated:      canvas.NewText("atualizado agora", color.Black),
+		openSettings: func() {},
 	}
 	view.refresh()
 	if view.articlesLoaded || len(view.sourceArticles) != 0 {
@@ -227,6 +228,16 @@ func TestNewsViewRefreshClearsSnapshotWhenNoSources(t *testing.T) {
 	}
 	if view.message != "Adicione uma fonte RSS para começar." {
 		t.Errorf("empty state = %q, want prompt to add a source", view.message)
+	}
+	control := findNewsActionControl(view.list, "Gerenciar fontes")
+	if _, ok := control.(*tappable); !ok {
+		t.Errorf("empty-state action = %T, want compact accessible action", control)
+	}
+	if control != nil && control.MinSize().Height > 18 {
+		t.Errorf("empty-state action height = %v, want compact height no greater than 18", control.MinSize().Height)
+	}
+	if icon := findNewsStatusIcon(view.list, iconForAction(iconAddFeed, currentThemeVariant()).Name()); icon == nil {
+		t.Error("empty state should use its add-feed icon")
 	}
 }
 
@@ -553,14 +564,8 @@ func TestNewsStateCardsShareHighlightedSurface(t *testing.T) {
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
 
-	emptyState := &newsView{list: container.NewVBox()}
-	emptyState.showActionMessage(
-		"Adicione uma fonte RSS para começar.",
-		theme.ColorNameDisabled,
-		"Gerenciar fontes",
-		iconSettings,
-		func() {},
-	)
+	emptyState := &newsView{list: container.NewVBox(), openSettings: func() {}}
+	emptyState.showEmptySourcesMessage()
 
 	cards := map[string]fyne.CanvasObject{
 		"erro de rede": func() fyne.CanvasObject {
@@ -682,9 +687,9 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			message:        "Adicione uma fonte RSS para começar.",
 			action:         "Gerenciar fontes",
 			usesSettings:   true,
-			showActionIcon: true,
+			showActionIcon: false,
 			colorName:      theme.ColorNameForeground,
-			icon:           iconSettings,
+			icon:           iconAddFeed,
 			richMessage:    "Adicione uma fonte RSS para começar.",
 		},
 		{
@@ -801,6 +806,11 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 				}
 			} else if actionIcon != "" {
 				t.Errorf("compact state action should not have an icon, got %q", actionIcon)
+			}
+			if test.name == "no sources" {
+				if statusIcon := findNewsStatusIcon(view.list, iconForAction(iconAddFeed, theme.VariantLight).Name()); statusIcon == nil {
+					t.Error("empty state should use its add-feed status icon")
+				}
 			}
 			body := findNewsRichText(view.list)
 			if body == nil || len(body.Segments) == 0 {
