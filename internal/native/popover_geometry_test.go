@@ -106,14 +106,19 @@ func TestCalculatePopoverPlacementStaysOutsideAutoHiddenTaskbar(t *testing.T) {
 	}
 }
 
-func TestAutoHideTaskbarUsesFullShellBoundsInsteadOfVisibleStrip(t *testing.T) {
+func TestAutoHideTaskbarPrefersFullShellBoundsOverVisibleStrip(t *testing.T) {
 	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
-	shellBounds := pixelRect{left: 0, top: 1078, right: 1920, bottom: 1080}
-	fullBounds := pixelRect{left: 0, top: 1040, right: 1920, bottom: 1080}
+	visibleStrip := pixelRect{left: 0, top: 1078, right: 1920, bottom: 1080}
+	shellBounds := pixelRect{left: 0, top: 1040, right: 1920, bottom: 1080}
 
-	taskbar, ok := preferredTaskbarRect(true, shellBounds, true, fullBounds, true)
-	if !ok || taskbar != fullBounds {
-		t.Fatalf("auto-hide taskbar bounds = %+v, %t; want full bounds %+v", taskbar, ok, fullBounds)
+	taskbar, ok := preferredTaskbarRect(true, shellBounds, true, visibleStrip, true)
+	if !ok || taskbar != shellBounds {
+		t.Fatalf("auto-hide taskbar bounds = %+v, %t; want full Shell bounds %+v", taskbar, ok, shellBounds)
+	}
+
+	fallback, ok := preferredTaskbarRect(true, pixelRect{}, false, visibleStrip, true)
+	if !ok || fallback != visibleStrip {
+		t.Fatalf("auto-hide fallback bounds = %+v, %t; want %+v", fallback, ok, visibleStrip)
 	}
 
 	position, _, ok := calculatePopoverPlacement(monitor, monitor, taskbar, pixelPoint{x: 900, y: 1060}, pixelSize{width: 400, height: 500})

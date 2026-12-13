@@ -138,11 +138,11 @@ func normalizeAutoHideTaskbarRect(monitor, taskbar pixelRect, edge uint32) (pixe
 }
 
 func preferredTaskbarRect(autoHide bool, systemBounds pixelRect, hasSystemBounds bool, autoHideBounds pixelRect, hasAutoHideBounds bool) (pixelRect, bool) {
-	if autoHide && hasAutoHideBounds && validPixelRect(autoHideBounds) {
-		return autoHideBounds, true
-	}
 	if hasSystemBounds && validPixelRect(systemBounds) {
 		return systemBounds, true
+	}
+	if autoHide && hasAutoHideBounds && validPixelRect(autoHideBounds) {
+		return autoHideBounds, true
 	}
 	return pixelRect{}, false
 }
