@@ -14,10 +14,14 @@ import (
 
 const (
 	monitorDefaultToNearest   = 2
+	abmGetState               = 4
 	abmGetTaskbarPosition     = 5
+	abmGetAutoHideBarEx       = 11
+	absAutoHide               = 1
 	windowsColorHighlight     = 13
 	spiGetClientAreaAnimation = 0x1042
 	setWindowNoSize           = 0x0001
+	setWindowNoMove           = 0x0002
 	setWindowNoZOrder         = 0x0004
 	setWindowNoActivate       = 0x0010
 	focusGrace                = 400 * time.Millisecond
@@ -39,7 +43,7 @@ var (
 	monitorFromRectProc      = user32DLL.NewProc("MonitorFromRect")
 	monitorFromWindowProc    = user32DLL.NewProc("MonitorFromWindow")
 	setWindowPositionProc    = user32DLL.NewProc("SetWindowPos")
-	getTaskbarPositionProc   = shell32DLL.NewProc("SHAppBarMessage")
+	shellAppBarMessageProc   = shell32DLL.NewProc("SHAppBarMessage")
 	getSystemColorProc       = user32DLL.NewProc("GetSysColor")
 	systemParametersInfoProc = user32DLL.NewProc("SystemParametersInfoW")
 	getMonitorDPIProc        = shcoreDLL.NewProc("GetDpiForMonitor")
@@ -68,6 +72,12 @@ type windowsAppBarData struct {
 	edge            uint32
 	rect            windowsRect
 	data            uintptr
+	monitor         uintptr
+}
+
+type windowsTaskbarGeometry struct {
+	bounds   pixelRect
+	autoHide bool
 }
 
 // ActivateApp is not required for Windows secondary windows.
@@ -83,6 +93,7 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 	go func() {
 		var (
 			wasVisible            bool
+			wasTopmost            bool
 			shownAt, blurHiddenAt time.Time
 		)
 		timer := time.NewTimer(popoverIdlePollInterval)
@@ -103,7 +114,7 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 							w.Hide()
 							visible = false
 						} else {
-							positionPopover(hwnd, w, onShow)
+							wasTopmost = positionPopover(hwnd, w, onShow)
 							shownAt = time.Now()
 						}
 					}
@@ -115,7 +126,14 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 					}
 
 					if wasVisible && !visible && onHide != nil {
+						if wasTopmost {
+							nativeSetWindowTopmost(hwnd, false)
+							wasTopmost = false
+						}
 						onHide()
+					} else if wasVisible && !visible && wasTopmost {
+						nativeSetWindowTopmost(hwnd, false)
+						wasTopmost = false
 					}
 					wasVisible = visible
 					visibleNow = visible
@@ -131,32 +149,34 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 	}()
 }
 
-func positionPopover(hwnd uintptr, w fyne.Window, onShow func(fyne.Size)) {
+func positionPopover(hwnd uintptr, w fyne.Window, onShow func(fyne.Size)) bool {
 	monitor, workArea, taskbar, cursor, monitorHandle, ok := nativeMonitorGeometry(hwnd)
 	if !ok {
 		if onShow != nil {
 			onShow(fyne.Size{})
 		}
-		return
+		return false
 	}
 
 	place := func(size pixelSize) {
-		position, _, valid := calculatePopoverPlacement(monitor, workArea, taskbar, cursor, size)
+		position, _, valid := calculatePopoverPlacement(monitor, workArea, taskbar.bounds, cursor, size)
 		if valid {
-			nativeSetWindowPosition(hwnd, position)
+			nativeSetWindowPosition(hwnd, position, taskbar.autoHide)
 		}
 	}
 
 	scale := nativeMonitorScale(hwnd, monitorHandle, w)
 	place(nativeWindowSize(hwnd, w, scale))
-	available := fyne.NewSize(float32(workArea.right-workArea.left)/scale, float32(workArea.bottom-workArea.top)/scale)
+	availableArea := reserveAutoHideTaskbarArea(monitor, workArea, taskbar.bounds)
+	available := fyne.NewSize(float32(availableArea.right-availableArea.left)/scale, float32(availableArea.bottom-availableArea.top)/scale)
 	if onShow != nil {
 		onShow(available)
 	}
 	place(nativeWindowSize(hwnd, w, scale))
+	return taskbar.autoHide
 }
 
-func nativeMonitorGeometry(hwnd uintptr) (pixelRect, pixelRect, pixelRect, pixelPoint, uintptr, bool) {
+func nativeMonitorGeometry(hwnd uintptr) (pixelRect, pixelRect, windowsTaskbarGeometry, pixelPoint, uintptr, bool) {
 	cursor, hasCursor := nativeCursorPosition()
 	monitorHandle := uintptr(0)
 	if hasCursor {
@@ -170,39 +190,76 @@ func nativeMonitorGeometry(hwnd uintptr) (pixelRect, pixelRect, pixelRect, pixel
 		monitorHandle, _, _ = monitorFromWindowProc.Call(hwnd, monitorDefaultToNearest)
 	}
 	if monitorHandle == 0 {
-		return pixelRect{}, pixelRect{}, pixelRect{}, pixelPoint{}, 0, false
+		return pixelRect{}, pixelRect{}, windowsTaskbarGeometry{}, pixelPoint{}, 0, false
 	}
 
 	info := windowsMonitorInfo{size: uint32(unsafe.Sizeof(windowsMonitorInfo{}))}
 	result, _, _ := getMonitorInfoProc.Call(monitorHandle, uintptr(unsafe.Pointer(&info)))
 	if result == 0 {
-		return pixelRect{}, pixelRect{}, pixelRect{}, pixelPoint{}, 0, false
+		return pixelRect{}, pixelRect{}, windowsTaskbarGeometry{}, pixelPoint{}, 0, false
 	}
 	monitor := pixelRect{left: int(info.monitor.left), top: int(info.monitor.top), right: int(info.monitor.right), bottom: int(info.monitor.bottom)}
 	workArea := pixelRect{left: int(info.work.left), top: int(info.work.top), right: int(info.work.right), bottom: int(info.work.bottom)}
 	if !validPixelRect(monitor) || !validPixelRect(workArea) {
-		return pixelRect{}, pixelRect{}, pixelRect{}, pixelPoint{}, 0, false
+		return pixelRect{}, pixelRect{}, windowsTaskbarGeometry{}, pixelPoint{}, 0, false
 	}
 	if !hasCursor {
 		cursor = pixelPoint{x: (workArea.left + workArea.right) / 2, y: (workArea.top + workArea.bottom) / 2}
 	}
 
-	taskbar := nativeTaskbarRect(monitorHandle)
+	taskbar := nativeTaskbarGeometry(monitorHandle, monitor)
 	return monitor, workArea, taskbar, cursor, monitorHandle, true
 }
 
-func nativeTaskbarRect(activeMonitor uintptr) pixelRect {
+func nativeTaskbarGeometry(activeMonitor uintptr, monitorBounds pixelRect) windowsTaskbarGeometry {
+	autoHide := nativeTaskbarIsAutoHidden()
+	if autoHide {
+		if rect, ok := nativeAutoHideTaskbarRect(activeMonitor, monitorBounds); ok {
+			return windowsTaskbarGeometry{bounds: rect, autoHide: true}
+		}
+	}
+
 	data := windowsAppBarData{size: uint32(unsafe.Sizeof(windowsAppBarData{}))}
-	result, _, _ := getTaskbarPositionProc.Call(abmGetTaskbarPosition, uintptr(unsafe.Pointer(&data)))
+	result, _, _ := shellAppBarMessageProc.Call(abmGetTaskbarPosition, uintptr(unsafe.Pointer(&data)))
 	if result == 0 || !validWindowsRect(data.rect) {
-		return pixelRect{}
+		return windowsTaskbarGeometry{}
 	}
 	monitorRect := data.rect
 	monitor, _, _ := monitorFromRectProc.Call(uintptr(unsafe.Pointer(&monitorRect)), monitorDefaultToNearest)
 	if monitor != activeMonitor {
-		return pixelRect{}
+		return windowsTaskbarGeometry{}
 	}
-	return pixelRect{left: int(data.rect.left), top: int(data.rect.top), right: int(data.rect.right), bottom: int(data.rect.bottom)}
+	return windowsTaskbarGeometry{
+		bounds:   pixelRect{left: int(data.rect.left), top: int(data.rect.top), right: int(data.rect.right), bottom: int(data.rect.bottom)},
+		autoHide: autoHide,
+	}
+}
+
+func nativeTaskbarIsAutoHidden() bool {
+	data := windowsAppBarData{size: uint32(unsafe.Sizeof(windowsAppBarData{}))}
+	state, _, _ := shellAppBarMessageProc.Call(abmGetState, uintptr(unsafe.Pointer(&data)))
+	return state&absAutoHide != 0
+}
+
+func nativeAutoHideTaskbarRect(monitor uintptr, monitorBounds pixelRect) (pixelRect, bool) {
+	for edge := taskbarEdgeLeft; edge <= taskbarEdgeBottom; edge++ {
+		data := windowsAppBarData{
+			size:    uint32(unsafe.Sizeof(windowsAppBarData{})),
+			edge:    edge,
+			monitor: monitor,
+		}
+		bar, _, _ := shellAppBarMessageProc.Call(abmGetAutoHideBarEx, uintptr(unsafe.Pointer(&data)))
+		if bar == 0 {
+			continue
+		}
+
+		var rect windowsRect
+		if result, _, _ := getWindowRectProc.Call(bar, uintptr(unsafe.Pointer(&rect))); result != 0 && validWindowsRect(rect) {
+			return pixelRect{left: int(rect.left), top: int(rect.top), right: int(rect.right), bottom: int(rect.bottom)}, true
+		}
+		return taskbarRectAtEdge(monitorBounds, edge)
+	}
+	return pixelRect{}, false
 }
 
 func nativeCursorPosition() (pixelPoint, bool) {
@@ -235,17 +292,32 @@ func nativeWindowSize(hwnd uintptr, w fyne.Window, scale float32) pixelSize {
 	return pixelSize{width: int(canvasSize.Width*scale + 0.5), height: int(canvasSize.Height*scale + 0.5)}
 }
 
-func nativeSetWindowPosition(hwnd uintptr, position pixelPoint) {
-	flags := setWindowNoSize | setWindowNoZOrder | setWindowNoActivate
+func nativeSetWindowPosition(hwnd uintptr, position pixelPoint, topmost bool) {
+	flags := setWindowNoSize | setWindowNoActivate
+	insertAfter := uintptr(0)
+	if topmost {
+		insertAfter = ^uintptr(0)
+	} else {
+		flags |= setWindowNoZOrder
+	}
 	setWindowPositionProc.Call(
 		hwnd,
-		0,
+		insertAfter,
 		uintptr(uint32(int32(position.x))),
 		uintptr(uint32(int32(position.y))),
 		0,
 		0,
 		uintptr(flags),
 	)
+}
+
+func nativeSetWindowTopmost(hwnd uintptr, topmost bool) {
+	insertAfter := ^uintptr(1)
+	if topmost {
+		insertAfter = ^uintptr(0)
+	}
+	flags := setWindowNoMove | setWindowNoSize | setWindowNoActivate
+	setWindowPositionProc.Call(hwnd, insertAfter, 0, 0, 0, 0, uintptr(flags))
 }
 
 func nativeWindowIsVisible(hwnd uintptr) bool {

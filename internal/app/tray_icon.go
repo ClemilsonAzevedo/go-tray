@@ -55,7 +55,7 @@ func newTrayIconController() *trayIconController {
 }
 
 func supportsDynamicTrayIcon(goos string) bool {
-	return goos == "darwin" || goos == "windows"
+	return goos == "darwin"
 }
 
 func shouldReduceTrayMotion() bool {

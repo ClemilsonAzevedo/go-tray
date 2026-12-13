@@ -16,6 +16,7 @@ func calculatePopoverPlacement(monitor, workArea, taskbar pixelRect, cursor pixe
 	if !validPixelRect(monitor) || !validPixelRect(workArea) || !containsPixelRect(monitor, workArea) || preferred.width <= 0 || preferred.height <= 0 {
 		return pixelPoint{}, pixelSize{}, false
 	}
+	workArea = reserveAutoHideTaskbarArea(monitor, workArea, taskbar)
 
 	workWidth, workHeight := workArea.right-workArea.left, workArea.bottom-workArea.top
 	windowSize := pixelSize{width: min(preferred.width, workWidth), height: min(preferred.height, workHeight)}
@@ -46,6 +47,63 @@ const (
 	taskbarAtLeft
 	taskbarAtRight
 )
+
+const (
+	taskbarEdgeLeft uint32 = iota
+	taskbarEdgeTop
+	taskbarEdgeRight
+	taskbarEdgeBottom
+)
+
+func reserveAutoHideTaskbarArea(monitor, workArea, taskbar pixelRect) pixelRect {
+	if !validPixelRect(taskbar) {
+		return workArea
+	}
+
+	reserved := workArea
+	switch taskbarSideFor(monitor, workArea, taskbar) {
+	case taskbarAtTop:
+		if taskbar.top <= monitor.top && taskbar.bottom > workArea.top {
+			reserved.top = max(reserved.top, taskbar.bottom)
+		}
+	case taskbarAtBottom:
+		if taskbar.bottom >= monitor.bottom && taskbar.top < workArea.bottom {
+			reserved.bottom = min(reserved.bottom, taskbar.top)
+		}
+	case taskbarAtLeft:
+		if taskbar.left <= monitor.left && taskbar.right > workArea.left {
+			reserved.left = max(reserved.left, taskbar.right)
+		}
+	case taskbarAtRight:
+		if taskbar.right >= monitor.right && taskbar.left < workArea.right {
+			reserved.right = min(reserved.right, taskbar.left)
+		}
+	}
+
+	if !validPixelRect(reserved) || !containsPixelRect(monitor, reserved) {
+		return workArea
+	}
+	return reserved
+}
+
+func taskbarRectAtEdge(monitor pixelRect, edge uint32) (pixelRect, bool) {
+	if !validPixelRect(monitor) {
+		return pixelRect{}, false
+	}
+
+	switch edge {
+	case taskbarEdgeLeft:
+		return pixelRect{left: monitor.left, top: monitor.top, right: monitor.left + 1, bottom: monitor.bottom}, true
+	case taskbarEdgeTop:
+		return pixelRect{left: monitor.left, top: monitor.top, right: monitor.right, bottom: monitor.top + 1}, true
+	case taskbarEdgeRight:
+		return pixelRect{left: monitor.right - 1, top: monitor.top, right: monitor.right, bottom: monitor.bottom}, true
+	case taskbarEdgeBottom:
+		return pixelRect{left: monitor.left, top: monitor.bottom - 1, right: monitor.right, bottom: monitor.bottom}, true
+	default:
+		return pixelRect{}, false
+	}
+}
 
 func taskbarSideFor(monitor, workArea, taskbar pixelRect) taskbarSide {
 	if validPixelRect(taskbar) {

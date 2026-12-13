@@ -58,6 +58,81 @@ func TestCalculatePopoverPlacementForTaskbarEdges(t *testing.T) {
 	}
 }
 
+func TestCalculatePopoverPlacementStaysOutsideAutoHiddenTaskbar(t *testing.T) {
+	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
+	preferred := pixelSize{width: 400, height: 500}
+	tests := []struct {
+		name    string
+		taskbar pixelRect
+		cursor  pixelPoint
+		want    pixelPoint
+	}{
+		{
+			name:    "bottom taskbar",
+			taskbar: pixelRect{left: 0, top: 1078, right: 1920, bottom: 1080},
+			cursor:  pixelPoint{x: 900, y: 1060},
+			want:    pixelPoint{x: 700, y: 578},
+		},
+		{
+			name:    "top taskbar",
+			taskbar: pixelRect{left: 0, top: 0, right: 1920, bottom: 2},
+			cursor:  pixelPoint{x: 900, y: 20},
+			want:    pixelPoint{x: 700, y: 2},
+		},
+		{
+			name:    "left taskbar",
+			taskbar: pixelRect{left: 0, top: 0, right: 2, bottom: 1080},
+			cursor:  pixelPoint{x: 20, y: 800},
+			want:    pixelPoint{x: 2, y: 550},
+		},
+		{
+			name:    "right taskbar",
+			taskbar: pixelRect{left: 1918, top: 0, right: 1920, bottom: 1080},
+			cursor:  pixelPoint{x: 1900, y: 800},
+			want:    pixelPoint{x: 1518, y: 550},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, _, ok := calculatePopoverPlacement(monitor, monitor, test.taskbar, test.cursor, preferred)
+			if !ok {
+				t.Fatal("placement was rejected for valid auto-hidden taskbar geometry")
+			}
+			if got != test.want {
+				t.Errorf("placement = %+v, want outside hidden taskbar at %+v", got, test.want)
+			}
+		})
+	}
+}
+
+func TestTaskbarRectAtEdgeProvidesAutoHideFallback(t *testing.T) {
+	monitor := pixelRect{left: -1920, top: -100, right: 0, bottom: 980}
+	tests := []struct {
+		name string
+		edge uint32
+		want pixelRect
+	}{
+		{name: "left", edge: taskbarEdgeLeft, want: pixelRect{left: -1920, top: -100, right: -1919, bottom: 980}},
+		{name: "top", edge: taskbarEdgeTop, want: pixelRect{left: -1920, top: -100, right: 0, bottom: -99}},
+		{name: "right", edge: taskbarEdgeRight, want: pixelRect{left: -1, top: -100, right: 0, bottom: 980}},
+		{name: "bottom", edge: taskbarEdgeBottom, want: pixelRect{left: -1920, top: 979, right: 0, bottom: 980}},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := taskbarRectAtEdge(monitor, test.edge)
+			if !ok || got != test.want {
+				t.Errorf("fallback taskbar rect = %+v, %t; want %+v, true", got, ok, test.want)
+			}
+		})
+	}
+
+	if _, ok := taskbarRectAtEdge(monitor, 4); ok {
+		t.Error("fallback should reject an unknown taskbar edge")
+	}
+}
+
 func TestCalculatePopoverPlacementSupportsNegativeMonitorCoordinates(t *testing.T) {
 	monitor := pixelRect{left: -1920, top: 0, right: 0, bottom: 1080}
 	workArea := pixelRect{left: -1920, top: 0, right: -40, bottom: 1080}

@@ -26,13 +26,13 @@ func newTrayIconControllerForTests(reduceMotion bool) *trayIconController {
 	}
 }
 
-func TestDynamicTrayIconsAreSupportedOnMacOSAndWindows(t *testing.T) {
+func TestDynamicTrayIconsAreSupportedOnlyOnMacOS(t *testing.T) {
 	for _, test := range []struct {
 		goos string
 		want bool
 	}{
 		{goos: "darwin", want: true},
-		{goos: "windows", want: true},
+		{goos: "windows", want: false},
 		{goos: "linux", want: false},
 	} {
 		if got := supportsDynamicTrayIcon(test.goos); got != test.want {

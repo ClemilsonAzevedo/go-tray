@@ -90,24 +90,48 @@ func (v *newsView) showNetworkError() {
 }
 
 func (v *newsView) showNetworkErrorForVariant(variant fyne.ThemeVariant) {
+	v.showStatusCardMessage(
+		variant,
+		iconOffline,
+		"Falha ao carregar notícias",
+		"Verifique sua conexão e tente novamente.",
+		statusMetadataColorName,
+		"Tentar novamente",
+		v.refreshAction,
+	)
+}
+
+func (v *newsView) showEmptySourcesMessage() {
+	v.showStatusCardMessage(
+		currentThemeVariant(),
+		iconAddFeed,
+		"Adicione uma fonte RSS para começar.",
+		"",
+		theme.ColorNameDisabled,
+		"Gerenciar fontes",
+		v.openSettings,
+	)
+}
+
+func (v *newsView) showStatusCardMessage(variant fyne.ThemeVariant, symbol iconAction, message string, description string, colorName fyne.ThemeColorName, actionLabel string, action func()) {
 	v.stopArticleEntryAnimation()
 	v.hoveredArticle = nil
 	v.articleRows = nil
 	v.articleStates = nil
 	v.rendered = nil
 	v.renderedIsError = false
-	v.message = "Falha ao carregar notícias"
+	v.message = message
 	v.messageAlignment = fyne.TextAlignCenter
-	v.messageColorName = statusMetadataColorName
-	v.stateActionLabel = "Tentar novamente"
-	v.stateActionIcon = iconRefresh
-	v.stateAction = v.refreshAction
+	v.messageColorName = colorName
+	v.stateActionLabel = actionLabel
+	v.stateActionIcon = ""
+	v.stateAction = action
 
 	alert := newsStatusCard(
 		variant,
-		iconOffline,
+		symbol,
 		v.message,
-		"Verifique sua conexão e tente novamente.",
+		description,
 		v.stateActionLabel,
 		"",
 		v.stateAction,
@@ -328,13 +352,7 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 		v.sourceArticles = nil
 		v.articlesLoaded = false
 		if len(loadSources(v.app)) == 0 {
-			v.showActionMessage(
-				"Adicione uma fonte RSS para começar.",
-				theme.ColorNameDisabled,
-				"Gerenciar fontes",
-				iconSettings,
-				v.openSettings,
-			)
+			v.showEmptySourcesMessage()
 		} else {
 			v.showActionMessage(
 				"Nenhum artigo por aqui ainda.",
