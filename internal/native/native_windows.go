@@ -246,11 +246,7 @@ func nativeTaskbarIsAutoHidden() bool {
 
 func nativeAutoHideTaskbarRect(monitor uintptr, monitorBounds pixelRect) (pixelRect, bool) {
 	for edge := taskbarEdgeLeft; edge <= taskbarEdgeBottom; edge++ {
-		data := windowsAppBarData{
-			size:    uint32(unsafe.Sizeof(windowsAppBarData{})),
-			edge:    edge,
-			monitor: monitor,
-		}
+		data := autoHideTaskbarQueryData(monitor, monitorBounds, edge)
 		bar, _, _ := shellAppBarMessageProc.Call(abmGetAutoHideBarEx, uintptr(unsafe.Pointer(&data)))
 		if bar == 0 {
 			continue
@@ -267,6 +263,15 @@ func nativeAutoHideTaskbarRect(monitor uintptr, monitorBounds pixelRect) (pixelR
 		return taskbarRectAtEdge(monitorBounds, edge)
 	}
 	return pixelRect{}, false
+}
+
+func autoHideTaskbarQueryData(monitor uintptr, bounds pixelRect, edge uint32) windowsAppBarData {
+	return windowsAppBarData{
+		size:    uint32(unsafe.Sizeof(windowsAppBarData{})),
+		edge:    edge,
+		rect:    windowsRect{left: int32(bounds.left), top: int32(bounds.top), right: int32(bounds.right), bottom: int32(bounds.bottom)},
+		monitor: monitor,
+	}
 }
 
 func nativeCursorPosition() (pixelPoint, bool) {
