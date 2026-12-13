@@ -44,10 +44,13 @@ func Run() {
 		},
 	)
 
-	setupTray(a, desk, w, commands, trayController)
+	setTrayIconOnStarted := setupTray(a, desk, w, commands, trayController)
 
 	a.Lifecycle().SetOnStarted(
 		func() {
+			if setTrayIconOnStarted != nil {
+				setTrayIconOnStarted()
+			}
 			w.Show()
 			w.Hide()
 			native.StartPopoverPositioner(

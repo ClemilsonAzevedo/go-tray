@@ -69,27 +69,27 @@ func TestCalculatePopoverPlacementStaysOutsideAutoHiddenTaskbar(t *testing.T) {
 	}{
 		{
 			name:    "bottom taskbar",
-			taskbar: pixelRect{left: 0, top: 1078, right: 1920, bottom: 1080},
+			taskbar: pixelRect{left: 0, top: 1040, right: 1920, bottom: 1080},
 			cursor:  pixelPoint{x: 900, y: 1060},
-			want:    pixelPoint{x: 700, y: 578},
+			want:    pixelPoint{x: 700, y: 540},
 		},
 		{
 			name:    "top taskbar",
-			taskbar: pixelRect{left: 0, top: 0, right: 1920, bottom: 2},
+			taskbar: pixelRect{left: 0, top: 0, right: 1920, bottom: 40},
 			cursor:  pixelPoint{x: 900, y: 20},
-			want:    pixelPoint{x: 700, y: 2},
+			want:    pixelPoint{x: 700, y: 40},
 		},
 		{
 			name:    "left taskbar",
-			taskbar: pixelRect{left: 0, top: 0, right: 2, bottom: 1080},
+			taskbar: pixelRect{left: 0, top: 0, right: 40, bottom: 1080},
 			cursor:  pixelPoint{x: 20, y: 800},
-			want:    pixelPoint{x: 2, y: 550},
+			want:    pixelPoint{x: 40, y: 550},
 		},
 		{
 			name:    "right taskbar",
-			taskbar: pixelRect{left: 1918, top: 0, right: 1920, bottom: 1080},
+			taskbar: pixelRect{left: 1880, top: 0, right: 1920, bottom: 1080},
 			cursor:  pixelPoint{x: 1900, y: 800},
-			want:    pixelPoint{x: 1518, y: 550},
+			want:    pixelPoint{x: 1480, y: 550},
 		},
 	}
 
@@ -130,6 +130,66 @@ func TestTaskbarRectAtEdgeProvidesAutoHideFallback(t *testing.T) {
 
 	if _, ok := taskbarRectAtEdge(monitor, 4); ok {
 		t.Error("fallback should reject an unknown taskbar edge")
+	}
+}
+
+func TestNormalizeAutoHideTaskbarRectRestoresOffscreenBounds(t *testing.T) {
+	monitor := pixelRect{left: -1920, top: -200, right: 0, bottom: 880}
+	tests := []struct {
+		name string
+		edge uint32
+		rect pixelRect
+		want pixelRect
+	}{
+		{
+			name: "left",
+			edge: taskbarEdgeLeft,
+			rect: pixelRect{left: -1960, top: -200, right: -1920, bottom: 880},
+			want: pixelRect{left: -1920, top: -200, right: -1880, bottom: 880},
+		},
+		{
+			name: "top",
+			edge: taskbarEdgeTop,
+			rect: pixelRect{left: -1920, top: -240, right: 0, bottom: -200},
+			want: pixelRect{left: -1920, top: -200, right: 0, bottom: -160},
+		},
+		{
+			name: "right",
+			edge: taskbarEdgeRight,
+			rect: pixelRect{left: 0, top: -200, right: 40, bottom: 880},
+			want: pixelRect{left: -40, top: -200, right: 0, bottom: 880},
+		},
+		{
+			name: "bottom",
+			edge: taskbarEdgeBottom,
+			rect: pixelRect{left: -1920, top: 880, right: 0, bottom: 920},
+			want: pixelRect{left: -1920, top: 840, right: 0, bottom: 880},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			got, ok := normalizeAutoHideTaskbarRect(monitor, test.rect, test.edge)
+			if !ok || got != test.want {
+				t.Fatalf("normalized auto-hide taskbar = %+v, %t; want %+v, true", got, ok, test.want)
+			}
+		})
+	}
+
+	bottomTaskbar, ok := normalizeAutoHideTaskbarRect(
+		monitor,
+		pixelRect{left: -1920, top: 880, right: 0, bottom: 920},
+		taskbarEdgeBottom,
+	)
+	if !ok {
+		t.Fatal("bottom auto-hide taskbar bounds should be normalized")
+	}
+	position, _, ok := calculatePopoverPlacement(monitor, monitor, bottomTaskbar, pixelPoint{x: -500, y: 860}, pixelSize{width: 400, height: 500})
+	if !ok {
+		t.Fatal("popover placement should succeed with a normalized auto-hide taskbar")
+	}
+	if want := (pixelPoint{x: -700, y: 340}); position != want {
+		t.Errorf("popover position = %+v, want above the full taskbar bounds at %+v", position, want)
 	}
 }
 

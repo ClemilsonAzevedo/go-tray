@@ -105,6 +105,38 @@ func taskbarRectAtEdge(monitor pixelRect, edge uint32) (pixelRect, bool) {
 	}
 }
 
+func normalizeAutoHideTaskbarRect(monitor, taskbar pixelRect, edge uint32) (pixelRect, bool) {
+	if !validPixelRect(monitor) || !validPixelRect(taskbar) {
+		return pixelRect{}, false
+	}
+
+	width, height := taskbar.right-taskbar.left, taskbar.bottom-taskbar.top
+	switch edge {
+	case taskbarEdgeLeft:
+		if width > monitor.right-monitor.left {
+			return pixelRect{}, false
+		}
+		return pixelRect{left: monitor.left, top: monitor.top, right: monitor.left + width, bottom: monitor.bottom}, true
+	case taskbarEdgeTop:
+		if height > monitor.bottom-monitor.top {
+			return pixelRect{}, false
+		}
+		return pixelRect{left: monitor.left, top: monitor.top, right: monitor.right, bottom: monitor.top + height}, true
+	case taskbarEdgeRight:
+		if width > monitor.right-monitor.left {
+			return pixelRect{}, false
+		}
+		return pixelRect{left: monitor.right - width, top: monitor.top, right: monitor.right, bottom: monitor.bottom}, true
+	case taskbarEdgeBottom:
+		if height > monitor.bottom-monitor.top {
+			return pixelRect{}, false
+		}
+		return pixelRect{left: monitor.left, top: monitor.bottom - height, right: monitor.right, bottom: monitor.bottom}, true
+	default:
+		return pixelRect{}, false
+	}
+}
+
 func taskbarSideFor(monitor, workArea, taskbar pixelRect) taskbarSide {
 	if validPixelRect(taskbar) {
 		switch {

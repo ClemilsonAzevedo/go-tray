@@ -93,6 +93,39 @@ func TestWindowsAppAndTrayIconsUseTheRoundedPNGIdentity(t *testing.T) {
 	}
 }
 
+func TestWindowsInitialTrayIconWaitsForStartup(t *testing.T) {
+	var icons []fyne.Resource
+	onStarted := setupInitialTrayIcon("windows", func(icon fyne.Resource) {
+		icons = append(icons, icon)
+	})
+
+	if len(icons) != 0 {
+		t.Fatalf("Windows tray icons before startup = %d, want none", len(icons))
+	}
+	if onStarted == nil {
+		t.Fatal("Windows tray icon should be scheduled for startup")
+	}
+
+	onStarted()
+	if len(icons) != 1 || icons[0].Name() != "windows-icon.png" {
+		t.Fatalf("Windows tray icons after startup = %v, want the fixed Windows icon", icons)
+	}
+}
+
+func TestMacOSTrayIconRemainsImmediate(t *testing.T) {
+	var icons []fyne.Resource
+	onStarted := setupInitialTrayIcon("darwin", func(icon fyne.Resource) {
+		icons = append(icons, icon)
+	})
+
+	if onStarted != nil {
+		t.Fatal("macOS tray icon should not be deferred")
+	}
+	if len(icons) != 1 {
+		t.Fatalf("macOS tray icons during setup = %d, want one", len(icons))
+	}
+}
+
 func TestTrayIconSVGAnimatesPupilOrShowsReducedMotionLine(t *testing.T) {
 	first := trayIconSVG(ui.TrayState{Loading: true}, 0, false)
 	second := trayIconSVG(ui.TrayState{Loading: true}, 1, false)

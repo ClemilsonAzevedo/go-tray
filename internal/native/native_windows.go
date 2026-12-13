@@ -213,26 +213,31 @@ func nativeMonitorGeometry(hwnd uintptr) (pixelRect, pixelRect, windowsTaskbarGe
 
 func nativeTaskbarGeometry(activeMonitor uintptr, monitorBounds pixelRect) windowsTaskbarGeometry {
 	autoHide := nativeTaskbarIsAutoHidden()
+	if rect, ok := nativeSystemTaskbarRect(activeMonitor); ok {
+		return windowsTaskbarGeometry{bounds: rect, autoHide: autoHide}
+	}
+
 	if autoHide {
 		if rect, ok := nativeAutoHideTaskbarRect(activeMonitor, monitorBounds); ok {
 			return windowsTaskbarGeometry{bounds: rect, autoHide: true}
 		}
 	}
 
+	return windowsTaskbarGeometry{}
+}
+
+func nativeSystemTaskbarRect(activeMonitor uintptr) (pixelRect, bool) {
 	data := windowsAppBarData{size: uint32(unsafe.Sizeof(windowsAppBarData{}))}
 	result, _, _ := shellAppBarMessageProc.Call(abmGetTaskbarPosition, uintptr(unsafe.Pointer(&data)))
 	if result == 0 || !validWindowsRect(data.rect) {
-		return windowsTaskbarGeometry{}
+		return pixelRect{}, false
 	}
 	monitorRect := data.rect
 	monitor, _, _ := monitorFromRectProc.Call(uintptr(unsafe.Pointer(&monitorRect)), monitorDefaultToNearest)
 	if monitor != activeMonitor {
-		return windowsTaskbarGeometry{}
+		return pixelRect{}, false
 	}
-	return windowsTaskbarGeometry{
-		bounds:   pixelRect{left: int(data.rect.left), top: int(data.rect.top), right: int(data.rect.right), bottom: int(data.rect.bottom)},
-		autoHide: autoHide,
-	}
+	return pixelRect{left: int(data.rect.left), top: int(data.rect.top), right: int(data.rect.right), bottom: int(data.rect.bottom)}, true
 }
 
 func nativeTaskbarIsAutoHidden() bool {
@@ -255,7 +260,11 @@ func nativeAutoHideTaskbarRect(monitor uintptr, monitorBounds pixelRect) (pixelR
 
 		var rect windowsRect
 		if result, _, _ := getWindowRectProc.Call(bar, uintptr(unsafe.Pointer(&rect))); result != 0 && validWindowsRect(rect) {
-			return pixelRect{left: int(rect.left), top: int(rect.top), right: int(rect.right), bottom: int(rect.bottom)}, true
+			if normalized, ok := normalizeAutoHideTaskbarRect(monitorBounds, pixelRect{
+				left: int(rect.left), top: int(rect.top), right: int(rect.right), bottom: int(rect.bottom),
+			}, edge); ok {
+				return normalized, true
+			}
 		}
 		return taskbarRectAtEdge(monitorBounds, edge)
 	}
