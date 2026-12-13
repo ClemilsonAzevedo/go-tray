@@ -158,6 +158,12 @@ func positionPopover(hwnd uintptr, w fyne.Window, onShow func(fyne.Size)) bool {
 		return false
 	}
 
+	scale := nativeMonitorScale(hwnd, monitorHandle, w)
+	if taskbar.autoHide {
+		minimumInset := int(float32(autoHideTaskbarSafeInsetDIP)*scale + 0.5)
+		taskbar.bounds = ensureAutoHideTaskbarInset(monitor, taskbar.bounds, minimumInset)
+	}
+
 	place := func(size pixelSize) {
 		position, _, valid := calculatePopoverPlacement(monitor, workArea, taskbar.bounds, cursor, size)
 		if valid {
@@ -165,7 +171,6 @@ func positionPopover(hwnd uintptr, w fyne.Window, onShow func(fyne.Size)) bool {
 		}
 	}
 
-	scale := nativeMonitorScale(hwnd, monitorHandle, w)
 	place(nativeWindowSize(hwnd, w, scale))
 	availableArea := reserveAutoHideTaskbarArea(monitor, workArea, taskbar.bounds)
 	available := fyne.NewSize(float32(availableArea.right-availableArea.left)/scale, float32(availableArea.bottom-availableArea.top)/scale)
@@ -221,6 +226,9 @@ func nativeTaskbarGeometry(activeMonitor uintptr, monitorBounds pixelRect) windo
 
 	systemBounds, hasSystemBounds := nativeSystemTaskbarRect(activeMonitor)
 	bounds, ok := preferredTaskbarRect(autoHide, systemBounds, hasSystemBounds, autoHideBounds, hasAutoHideBounds)
+	if autoHide && !ok {
+		bounds, ok = taskbarRectAtEdge(monitorBounds, taskbarEdgeBottom)
+	}
 	return windowsTaskbarGeometry{bounds: bounds, autoHide: autoHide && ok}
 }
 

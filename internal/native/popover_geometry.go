@@ -12,6 +12,8 @@ type pixelSize struct {
 	width, height int
 }
 
+const autoHideTaskbarSafeInsetDIP = 48
+
 func calculatePopoverPlacement(monitor, workArea, taskbar pixelRect, cursor pixelPoint, preferred pixelSize) (pixelPoint, pixelSize, bool) {
 	if !validPixelRect(monitor) || !validPixelRect(workArea) || !containsPixelRect(monitor, workArea) || preferred.width <= 0 || preferred.height <= 0 {
 		return pixelPoint{}, pixelSize{}, false
@@ -138,6 +140,12 @@ func normalizeAutoHideTaskbarRect(monitor, taskbar pixelRect, edge uint32) (pixe
 }
 
 func preferredTaskbarRect(autoHide bool, systemBounds pixelRect, hasSystemBounds bool, autoHideBounds pixelRect, hasAutoHideBounds bool) (pixelRect, bool) {
+	if autoHide && hasSystemBounds && validPixelRect(systemBounds) && hasAutoHideBounds && validPixelRect(autoHideBounds) {
+		if taskbarThickness(systemBounds) > taskbarThickness(autoHideBounds) {
+			return systemBounds, true
+		}
+		return autoHideBounds, true
+	}
 	if autoHide && hasAutoHideBounds && validPixelRect(autoHideBounds) {
 		return autoHideBounds, true
 	}
@@ -145,6 +153,36 @@ func preferredTaskbarRect(autoHide bool, systemBounds pixelRect, hasSystemBounds
 		return systemBounds, true
 	}
 	return pixelRect{}, false
+}
+
+func taskbarThickness(taskbar pixelRect) int {
+	return min(taskbar.right-taskbar.left, taskbar.bottom-taskbar.top)
+}
+
+func ensureAutoHideTaskbarInset(monitor, taskbar pixelRect, minimum int) pixelRect {
+	if !validPixelRect(monitor) || !validPixelRect(taskbar) || minimum <= 0 {
+		return taskbar
+	}
+
+	switch taskbarSideFor(monitor, monitor, taskbar) {
+	case taskbarAtTop:
+		minimum = min(minimum, monitor.bottom-monitor.top)
+		taskbar.top = monitor.top
+		taskbar.bottom = max(taskbar.bottom, monitor.top+minimum)
+	case taskbarAtLeft:
+		minimum = min(minimum, monitor.right-monitor.left)
+		taskbar.left = monitor.left
+		taskbar.right = max(taskbar.right, monitor.left+minimum)
+	case taskbarAtRight:
+		minimum = min(minimum, monitor.right-monitor.left)
+		taskbar.right = monitor.right
+		taskbar.left = min(taskbar.left, monitor.right-minimum)
+	default:
+		minimum = min(minimum, monitor.bottom-monitor.top)
+		taskbar.bottom = monitor.bottom
+		taskbar.top = min(taskbar.top, monitor.bottom-minimum)
+	}
+	return taskbar
 }
 
 func taskbarSideFor(monitor, workArea, taskbar pixelRect) taskbarSide {

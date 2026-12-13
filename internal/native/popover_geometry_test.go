@@ -106,7 +106,7 @@ func TestCalculatePopoverPlacementStaysOutsideAutoHiddenTaskbar(t *testing.T) {
 	}
 }
 
-func TestAutoHideTaskbarPrefersFullAutoHideBoundsOverVisibleStrip(t *testing.T) {
+func TestAutoHideTaskbarChoosesLargerGeometry(t *testing.T) {
 	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
 	visibleStrip := pixelRect{left: 0, top: 1078, right: 1920, bottom: 1080}
 	fullBounds := pixelRect{left: 0, top: 1040, right: 1920, bottom: 1080}
@@ -119,6 +119,10 @@ func TestAutoHideTaskbarPrefersFullAutoHideBoundsOverVisibleStrip(t *testing.T) 
 	fallback, ok := preferredTaskbarRect(true, visibleStrip, true, fullBounds, false)
 	if !ok || fallback != visibleStrip {
 		t.Fatalf("auto-hide fallback bounds = %+v, %t; want Shell bounds %+v", fallback, ok, visibleStrip)
+	}
+	shellBounds, ok := preferredTaskbarRect(true, fullBounds, true, visibleStrip, true)
+	if !ok || shellBounds != fullBounds {
+		t.Fatalf("auto-hide taskbar bounds = %+v, %t; want the larger Shell bounds %+v", shellBounds, ok, fullBounds)
 	}
 
 	position, _, ok := calculatePopoverPlacement(monitor, monitor, taskbar, pixelPoint{x: 900, y: 1060}, pixelSize{width: 400, height: 500})
@@ -214,6 +218,60 @@ func TestNormalizeAutoHideTaskbarRectRestoresOffscreenBounds(t *testing.T) {
 	}
 	if want := (pixelPoint{x: -700, y: 340}); position != want {
 		t.Errorf("popover position = %+v, want above the full taskbar bounds at %+v", position, want)
+	}
+}
+
+func TestAutoHideTaskbarInsetKeepsPopoverAwayFromRevealStrip(t *testing.T) {
+	monitor := pixelRect{left: 0, top: 0, right: 1920, bottom: 1080}
+	preferred := pixelSize{width: 400, height: 500}
+	tests := []struct {
+		name    string
+		taskbar pixelRect
+		cursor  pixelPoint
+		want    pixelPoint
+	}{
+		{
+			name:    "bottom",
+			taskbar: pixelRect{left: 0, top: 1078, right: 1920, bottom: 1080},
+			cursor:  pixelPoint{x: 900, y: 1060},
+			want:    pixelPoint{x: 700, y: 532},
+		},
+		{
+			name:    "top",
+			taskbar: pixelRect{left: 0, top: 0, right: 1920, bottom: 2},
+			cursor:  pixelPoint{x: 900, y: 20},
+			want:    pixelPoint{x: 700, y: 48},
+		},
+		{
+			name:    "left",
+			taskbar: pixelRect{left: 0, top: 0, right: 2, bottom: 1080},
+			cursor:  pixelPoint{x: 20, y: 800},
+			want:    pixelPoint{x: 48, y: 550},
+		},
+		{
+			name:    "right",
+			taskbar: pixelRect{left: 1918, top: 0, right: 1920, bottom: 1080},
+			cursor:  pixelPoint{x: 1900, y: 800},
+			want:    pixelPoint{x: 1472, y: 550},
+		},
+	}
+
+	for _, test := range tests {
+		t.Run(test.name, func(t *testing.T) {
+			taskbar := ensureAutoHideTaskbarInset(monitor, test.taskbar, autoHideTaskbarSafeInsetDIP)
+			position, _, ok := calculatePopoverPlacement(monitor, monitor, taskbar, test.cursor, preferred)
+			if !ok {
+				t.Fatal("popover placement should succeed with a reveal strip")
+			}
+			if position != test.want {
+				t.Errorf("popover position = %+v, want %+v", position, test.want)
+			}
+		})
+	}
+
+	taskbar := ensureAutoHideTaskbarInset(monitor, tests[0].taskbar, 96)
+	if got := taskbar.bottom - taskbar.top; got != 96 {
+		t.Errorf("DPI-scaled taskbar inset = %d pixels, want 96", got)
 	}
 }
 
