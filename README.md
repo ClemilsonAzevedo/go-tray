@@ -38,21 +38,17 @@ O instalador compila para a arquitetura local, instala em `%LOCALAPPDATA%\Progra
 
 Para baixar os pacotes, acesse o [site oficial](https://look-news.clema.dev/#instalacao) ou as [Releases do GitHub](https://github.com/ClemilsonAzevedo/go-tray/releases/latest). Há versões para macOS Apple Silicon (`arm64`) e Intel (`x86_64`), além de Windows 10/11 (`amd64` e `arm64`); cada release contém `SHA256SUMS.txt` para verificar os arquivos.
 
-### macOS
+### macOS — instalação recomendada
 
-1. Baixe o `.dmg` ou `.zip` correspondente ao processador do seu Mac.
-2. No `.dmg`, arraste `Look News.app` para **Aplicativos**; se baixou o `.zip`, descompacte e mova o app para essa pasta.
-3. Abra o app. O ícone ficará na barra de menus.
-
-O app não é assinado nem notarizado. Se o macOS bloquear a primeira abertura, clique no app com o botão direito (ou `Control` + clique), escolha **Abrir** e confirme.
-
-**Alternativa pelo Terminal:** este instalador compila o app no Mac. Requer Git, Go `1.26.0` ou posterior e as ferramentas de linha de comando do Xcode com Clang. Confira o [script](https://github.com/ClemilsonAzevedo/go-tray/blob/main/install.sh) antes de executar:
+Recomendamos instalar pelo script, que compila o app no Mac. Requer Git, Go `1.26.0` ou posterior e as ferramentas de linha de comando do Xcode com Clang. Confira o [script](https://github.com/ClemilsonAzevedo/go-tray/blob/main/install.sh) antes de executá-lo:
 
 ```bash
 curl -fsSL https://raw.githubusercontent.com/ClemilsonAzevedo/go-tray/main/install.sh | bash
 ```
 
-O app é instalado em `/Applications` ou `~/Applications`; uma instalação existente só é substituída depois que a nova compilação estiver pronta.
+O app é instalado em `/Applications` ou `~/Applications`; uma instalação existente só é substituída depois que a nova compilação estiver pronta. O app não é assinado nem notarizado. Se o macOS bloquear a primeira abertura, clique no app com o botão direito (ou `Control` + clique), escolha **Abrir** e confirme.
+
+**Outra opção:** baixe o `.dmg` ou `.zip` correspondente ao processador do seu Mac pelas [Releases do GitHub](https://github.com/ClemilsonAzevedo/go-tray/releases/latest). No `.dmg`, arraste `Look News.app` para **Aplicativos**; se baixou o `.zip`, descompacte e mova o app para essa pasta. Depois, abra o app para ver o ícone na barra de menus. O aviso do macOS sobre app não assinado também pode aparecer nessa instalação.
 
 ## Primeiros passos
 
