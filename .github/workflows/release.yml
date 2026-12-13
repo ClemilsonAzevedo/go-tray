@@ -155,11 +155,11 @@ jobs:
         if: matrix.arch == 'arm64'
         shell: pwsh
         run: |
-          $archive = Join-Path $env:RUNNER_TEMP 'llvm-mingw-20260826-ucrt-aarch64.zip'
+          $archive = Join-Path $env:RUNNER_TEMP 'llvm-mingw-20260826-ucrt-x86_64.zip'
           $destination = Join-Path $env:RUNNER_TEMP 'llvm-mingw-arm64'
-          Invoke-WebRequest -Uri 'https://github.com/mstorsjo/llvm-mingw/releases/download/20260826/llvm-mingw-20260826-ucrt-aarch64.zip' -OutFile $archive -TimeoutSec 300
+          Invoke-WebRequest -Uri 'https://github.com/mstorsjo/llvm-mingw/releases/download/20260826/llvm-mingw-20260826-ucrt-x86_64.zip' -OutFile $archive -TimeoutSec 300
           $actualHash = (Get-FileHash -LiteralPath $archive -Algorithm SHA256).Hash.ToLowerInvariant()
-          if ($actualHash -ne 'dbce5a314c44cf44d02ab0d0e6bce948955b46429274df25544f9cfea4986f7b') {
+          if ($actualHash -ne 'ae601f4e0f72bbdf441ad2df8bb16f037e2e9251559ea6b37b4057aef39c06c3') {
             throw "LLVM-MinGW SHA-256 mismatch: $actualHash"
           }
           Expand-Archive -LiteralPath $archive -DestinationPath $destination -Force
