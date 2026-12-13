@@ -13,7 +13,7 @@
   <img src="docs/assets/100b8.png" alt="Tela principal do Look News aberta na barra de menus, com a lista de notícias" width="380" />
 </p>
 
-**Navegação:** [Instalar](#instalar) · [Primeiros passos](#primeiros-passos) · [Recursos](#recursos) · [Configuração](#configuração) · [Desenvolvimento](#desenvolvimento)
+**Navegação:** [Instalar](#instalar) · [Primeiros passos](#primeiros-passos) · [Recursos](#recursos) · [Configuração](#configuração) · [Desenvolvimento](#desenvolvimento) · [Publicação](#publicação-de-releases)
 
 ## Instalar
 
@@ -110,4 +110,4 @@ Execute `make` para ver todos os comandos disponíveis.
 
 ### Publicação de releases
 
-Após o workflow `Go Tests` passar em `main`, a automação cria ou atualiza a tag da data atual em UTC para o commit validado, desde que ele ainda seja o mais recente da branch. A publicação dos pacotes começa automaticamente quando a versão nos metadados do app corresponde à data da tag.
+Pushes e merges em `main` passam pelas verificações antes da publicação automática. Quando todas passam e o commit verificado ainda é o mais recente da branch, a automação atualiza a tag diária e inicia a geração dos pacotes, sem exigir um commit manual de versão. Consulte o [guia de publicação](docs/releases.md) para conhecer as etapas, os artefatos e como acompanhar ou diagnosticar uma execução.
