@@ -8,17 +8,18 @@ COVERAGE_FILE  ?= coverage.out
 ICON           ?= internal/app/assets/icon.png
 WINDOWS_ICON   ?= internal/app/assets/windows-icon.png
 AIR            ?= air
-AIR_CONFIG     ?= .air.toml
 FYNE           ?= fyne
 
 ifeq ($(OS),Windows_NT)
 SHELL := cmd.exe
 EXE_SUFFIX := .exe
+AIR_CONFIG ?= .air.windows.toml
 MAKE_DIRECTORY = if not exist "$(1)" mkdir "$(1)"
 CHANGE_DIRECTORY = cd /d
 else
 SHELL := /bin/sh
 EXE_SUFFIX :=
+AIR_CONFIG ?= .air.toml
 MAKE_DIRECTORY = mkdir -p "$(1)"
 CHANGE_DIRECTORY = cd
 endif
@@ -165,6 +166,7 @@ clean: ## Remove binários e relatórios gerados pelo projeto
 ifeq ($(OS),Windows_NT)
 	@if exist "$(BIN)" del /Q "$(BIN)"
 	@if exist "$(TMP_DIR)/$(APP_NAME)" del /Q "$(TMP_DIR)/$(APP_NAME)"
+	@if exist "$(TMP_DIR)/$(APP_NAME).exe" del /Q "$(TMP_DIR)/$(APP_NAME).exe"
 	@if exist "$(COVERAGE_FILE)" del /Q "$(COVERAGE_FILE)"
 	@if exist "$(TMP_DIR)/air-build-errors.log" del /Q "$(TMP_DIR)/air-build-errors.log"
 	@if exist "$(TMP_DIR)/coverage.html" del /Q "$(TMP_DIR)/coverage.html"
