@@ -1,4 +1,5 @@
 name: Release Look News
+run-name: Release ${{ inputs.release_tag || github.ref_name }}
 
 on:
   push:
@@ -23,11 +24,6 @@ jobs:
     name: Validate release tag
     runs-on: ubuntu-latest
     steps:
-      - name: Check out release source
-        uses: actions/checkout@v4
-        with:
-          ref: ${{ inputs.release_tag || github.ref }}
-
       - name: Validate release tag
         env:
           RELEASE_TAG: ${{ inputs.release_tag || github.ref_name }}
@@ -45,6 +41,11 @@ jobs:
             echo "Invalid calendar date in release tag: $RELEASE_TAG" >&2
             exit 1
           fi
+
+      - name: Check out release source
+        uses: actions/checkout@v4
+        with:
+          ref: ${{ inputs.release_tag || github.ref }}
 
   package-macos:
     name: Package macOS (${{ matrix.arch }})
