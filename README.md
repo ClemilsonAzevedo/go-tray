@@ -17,7 +17,26 @@
 
 ## Instalar
 
-Baixe a versão mais recente pelo [site oficial](https://look-news.clema.dev/#instalacao) ou pelas [Releases do GitHub](https://github.com/ClemilsonAzevedo/go-tray/releases/latest). Os pacotes incluem macOS Apple Silicon (`arm64`) e Intel (`x86_64`), além de Windows 10/11 (`amd64` e `arm64`). Cada release contém `SHA256SUMS.txt` para verificar os arquivos baixados.
+### Windows 10/11 — instalação recomendada
+
+Como o app ainda não tem um publicador verificado, o Windows pode identificá-lo como desconhecido. Recomendamos instalar pelo script do PowerShell: ele baixa o código-fonte e compila o app no computador, sem desativar nem contornar os avisos de segurança do Windows.
+
+Requer Go `1.26.0` ou posterior, acesso à internet e um compilador C compatível com a arquitetura. Git é opcional, pois o script também pode baixar o código como ZIP. Baixe o script, confira seu conteúdo e execute-o:
+
+```powershell
+Invoke-WebRequest -Uri https://raw.githubusercontent.com/ClemilsonAzevedo/go-tray/main/install.ps1 -OutFile install.ps1
+Get-Content .\install.ps1
+.\install.ps1
+```
+
+- **x64:** GCC MINGW64 do [MSYS2](https://www.msys2.org/), pacote `mingw-w64-x86_64-gcc`, com `C:\msys64\mingw64\bin` no `PATH`.
+- **ARM64:** toolchain LLVM-MinGW ARM64 das [releases do projeto](https://github.com/mstorsjo/llvm-mingw/releases), com `aarch64-w64-mingw32-clang.exe` no `PATH`.
+
+O instalador compila para a arquitetura local, instala em `%LOCALAPPDATA%\Programs\Look News`, cria um atalho no menu Iniciar e abre o app. Não exige privilégios de administrador nem instala Go ou compiladores. Se a atualização falhar, tenta restaurar o executável e o atalho anteriores; preferências, fontes e dados do usuário são preservados.
+
+**Outra opção para Windows:** baixe o `.zip` da arquitetura do computador, extraia `Look News.exe` e abra-o.
+
+Para baixar os pacotes, acesse o [site oficial](https://look-news.clema.dev/#instalacao) ou as [Releases do GitHub](https://github.com/ClemilsonAzevedo/go-tray/releases/latest). Há versões para macOS Apple Silicon (`arm64`) e Intel (`x86_64`), além de Windows 10/11 (`amd64` e `arm64`); cada release contém `SHA256SUMS.txt` para verificar os arquivos.
 
 ### macOS
 
@@ -34,25 +53,6 @@ curl -fsSL https://raw.githubusercontent.com/ClemilsonAzevedo/go-tray/main/insta
 ```
 
 O app é instalado em `/Applications` ou `~/Applications`; uma instalação existente só é substituída depois que a nova compilação estiver pronta.
-
-### Windows 10/11
-
-**Recomendado por enquanto — compilar pelo PowerShell:** como o app ainda não tem um publicador verificado, o Windows pode identificá-lo como desconhecido. Este script baixa o código-fonte e compila o app no computador; ele não desativa nem contorna os avisos de segurança do Windows.
-
-Requer Go `1.26.0` ou posterior, acesso à internet e um compilador C compatível com a arquitetura. Git é opcional, pois o script também pode baixar o código como ZIP. Para revisar o script antes de executá-lo:
-
-```powershell
-Invoke-WebRequest -Uri https://raw.githubusercontent.com/ClemilsonAzevedo/go-tray/main/install.ps1 -OutFile install.ps1
-Get-Content .\install.ps1
-.\install.ps1
-```
-
-- **x64:** GCC MINGW64 do [MSYS2](https://www.msys2.org/), pacote `mingw-w64-x86_64-gcc`, com `C:\msys64\mingw64\bin` no `PATH`.
-- **ARM64:** toolchain LLVM-MinGW ARM64 das [releases do projeto](https://github.com/mstorsjo/llvm-mingw/releases), com `aarch64-w64-mingw32-clang.exe` no `PATH`.
-
-O instalador compila para a arquitetura local, instala em `%LOCALAPPDATA%\Programs\Look News`, cria um atalho no menu Iniciar e abre o app. Não exige privilégios de administrador nem instala Go ou compiladores. Se a atualização falhar, tenta restaurar o executável e o atalho anteriores; preferências, fontes e dados do usuário são preservados.
-
-**Alternativa:** baixe o `.zip` da arquitetura do computador, extraia `Look News.exe` e abra-o.
 
 ## Primeiros passos
 
