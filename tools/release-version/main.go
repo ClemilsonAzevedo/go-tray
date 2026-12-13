@@ -12,7 +12,7 @@ import (
 
 var (
 	releaseTagPattern = regexp.MustCompile(`^v\d{4}\.\d{2}\.\d{2}$`)
-	tomlVersion       = regexp.MustCompile(`(?m)^Version = "[^"]+"$`)
+	tomlVersion       = regexp.MustCompile(`(?m)^Version = "[^"]+"(\r?)$`)
 	goAppVersion      = regexp.MustCompile(`(?m)^(\s*appVersion\s*=\s*)"[^"]+"`)
 )
 
@@ -45,8 +45,8 @@ func synchronizeAppVersion(root, tag string) error {
 		pattern     *regexp.Regexp
 		replacement string
 	}{
-		{path: "FyneApp.toml", pattern: tomlVersion, replacement: `Version = "` + version + `"`},
-		{path: filepath.Join("cmd", "look-news", "FyneApp.toml"), pattern: tomlVersion, replacement: `Version = "` + version + `"`},
+		{path: "FyneApp.toml", pattern: tomlVersion, replacement: `Version = "` + version + `"${1}`},
+		{path: filepath.Join("cmd", "look-news", "FyneApp.toml"), pattern: tomlVersion, replacement: `Version = "` + version + `"${1}`},
 		{path: filepath.Join("internal", "ui", "window_helpers.go"), pattern: goAppVersion, replacement: `${1}"` + version + `"`},
 	}
 

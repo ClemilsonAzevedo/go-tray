@@ -28,6 +28,25 @@ func TestSynchronizeAppVersionFromTag(t *testing.T) {
 	}
 }
 
+func TestSynchronizeAppVersionWithWindowsLineEndings(t *testing.T) {
+	root := t.TempDir()
+	rootTOML := "Name = \"Look News\"\r\nVersion = \"2026.12.8\"\r\nBuild = 1\r\n"
+	commandTOML := rootTOML
+	goSource := "const (\r\n\tappVersion = \"2026.12.8\"\r\n)\r\n"
+	writeVersionFiles(t, root, rootTOML, commandTOML, goSource)
+
+	if err := synchronizeAppVersion(root, "v2026.12.13"); err != nil {
+		t.Fatalf("synchronizeAppVersion() error = %v", err)
+	}
+
+	for _, path := range []string{"FyneApp.toml", "cmd/look-news/FyneApp.toml"} {
+		content := readFile(t, filepath.Join(root, path))
+		if !strings.Contains(content, "Version = \"2026.12.13\"\r\n") {
+			t.Errorf("%s did not retain Windows line endings while updating the version: %q", path, content)
+		}
+	}
+}
+
 func TestSynchronizeAppVersionRejectsInvalidTag(t *testing.T) {
 	root := t.TempDir()
 	writeVersionFiles(t, root, `Version = "2026.12.8"`, `Version = "2026.12.8"`, `appVersion = "2026.12.8"`)
