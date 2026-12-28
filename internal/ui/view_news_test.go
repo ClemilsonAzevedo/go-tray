@@ -559,6 +559,66 @@ func TestNewsStatusCardActionIsInsetAndContentsAreVerticallyCentered(t *testing.
 	}
 }
 
+func TestNewsStateCardActionsShareCompactTextButton(t *testing.T) {
+	app := fyneTest.NewApp()
+	app.Settings().SetTheme(NewTheme())
+	t.Cleanup(app.Quit)
+
+	noArticles := &newsView{app: app, list: container.NewVBox()}
+	noArticles.showActionMessage(
+		"Nenhum artigo por aqui ainda.",
+		theme.ColorNameDisabled,
+		"Atualizar notícias",
+		func() {},
+	)
+
+	cards := map[string]struct {
+		object fyne.CanvasObject
+		label  string
+	}{
+		"erro de rede": {
+			object: func() fyne.CanvasObject {
+				view := &newsView{app: app, list: container.NewVBox(), refreshAction: func() {}}
+				view.showNetworkError()
+				return view.list
+			}(),
+			label: "Tentar novamente",
+		},
+		"fontes vazias": {
+			object: func() fyne.CanvasObject {
+				view := &newsView{app: app, list: container.NewVBox(), openSettings: func() {}}
+				view.showEmptySourcesMessage()
+				return view.list
+			}(),
+			label: "Gerenciar fontes",
+		},
+		"aviso com cache": {object: cacheErrorNotice(theme.VariantLight, func() {}), label: "Tentar novamente"},
+		"sem artigos":     {object: noArticles.list, label: "Atualizar notícias"},
+	}
+
+	var buttonHeight float32
+	for name, card := range cards {
+		t.Run(name, func(t *testing.T) {
+			control := findNewsActionControl(card.object, card.label)
+			button, ok := control.(*tappable)
+			if !ok {
+				t.Fatalf("action control = %T, want shared compact text button", control)
+			}
+			label := findCanvasText(button, card.label)
+			if label == nil || label.TextSize != typographyMetadata.size {
+				t.Errorf("action label = %v, want shared metadata size %v", label, typographyMetadata.size)
+			}
+			if buttonHeight == 0 {
+				buttonHeight = button.MinSize().Height
+				return
+			}
+			if got := button.MinSize().Height; got != buttonHeight {
+				t.Errorf("action button height = %v, want shared height %v", got, buttonHeight)
+			}
+		})
+	}
+}
+
 func TestNewsStateCardsShareHighlightedSurface(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
@@ -669,61 +729,56 @@ func findNewsObjectPositionAt(object fyne.CanvasObject, target fyne.CanvasObject
 func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 	article := news.Article{Link: "https://example.com/cached", Title: "Cached article"}
 	tests := []struct {
-		name           string
-		sources        []string
-		snapshot       articleSnapshot
-		err            error
-		message        string
-		action         string
-		usesSettings   bool
-		showArticle    bool
-		showActionIcon bool
-		colorName      fyne.ThemeColorName
-		icon           iconAction
-		richMessage    string
+		name         string
+		sources      []string
+		snapshot     articleSnapshot
+		err          error
+		message      string
+		action       string
+		usesSettings bool
+		showArticle  bool
+		colorName    fyne.ThemeColorName
+		icon         iconAction
+		richMessage  string
 	}{
 		{
-			name:           "no sources",
-			message:        "Adicione uma fonte RSS para começar.",
-			action:         "Gerenciar fontes",
-			usesSettings:   true,
-			showActionIcon: false,
-			colorName:      theme.ColorNameForeground,
-			icon:           iconAddFeed,
-			richMessage:    "Adicione uma fonte RSS para começar.",
+			name:         "no sources",
+			message:      "Adicione uma fonte RSS para começar.",
+			action:       "Gerenciar fontes",
+			usesSettings: true,
+			colorName:    theme.ColorNameForeground,
+			icon:         iconAddFeed,
+			richMessage:  "Adicione uma fonte RSS para começar.",
 		},
 		{
-			name:           "no articles",
-			sources:        []string{"https://example.com/feed.xml"},
-			message:        "Nenhum artigo por aqui ainda.",
-			action:         "Atualizar notícias",
-			showActionIcon: true,
-			colorName:      theme.ColorNameForeground,
-			icon:           iconRefresh,
-			richMessage:    "Nenhum artigo por aqui ainda.",
+			name:        "no articles",
+			sources:     []string{"https://example.com/feed.xml"},
+			message:     "Nenhum artigo por aqui ainda.",
+			action:      "Atualizar notícias",
+			colorName:   theme.ColorNameForeground,
+			icon:        iconRefresh,
+			richMessage: "Nenhum artigo por aqui ainda.",
 		},
 		{
-			name:           "error without snapshot",
-			sources:        []string{"https://example.com/feed.xml"},
-			err:            errors.New("private backend diagnostic"),
-			message:        "Falha ao carregar notícias",
-			action:         "Tentar novamente",
-			showActionIcon: false,
-			colorName:      theme.ColorNameForeground,
-			icon:           iconRefresh,
-			richMessage:    "Falha ao carregar notícias",
+			name:        "error without snapshot",
+			sources:     []string{"https://example.com/feed.xml"},
+			err:         errors.New("private backend diagnostic"),
+			message:     "Falha ao carregar notícias",
+			action:      "Tentar novamente",
+			colorName:   theme.ColorNameForeground,
+			icon:        iconRefresh,
+			richMessage: "Falha ao carregar notícias",
 		},
 		{
-			name:           "error with snapshot",
-			sources:        []string{"https://example.com/feed.xml"},
-			snapshot:       articleSnapshot{Articles: []news.Article{article}, Total: 1},
-			err:            errors.New("private backend diagnostic"),
-			action:         "Tentar novamente",
-			showActionIcon: false,
-			showArticle:    true,
-			colorName:      theme.ColorNameForeground,
-			icon:           iconRefresh,
-			richMessage:    "Sem conexão",
+			name:        "error with snapshot",
+			sources:     []string{"https://example.com/feed.xml"},
+			snapshot:    articleSnapshot{Articles: []news.Article{article}, Total: 1},
+			err:         errors.New("private backend diagnostic"),
+			action:      "Tentar novamente",
+			showArticle: true,
+			colorName:   theme.ColorNameForeground,
+			icon:        iconRefresh,
+			richMessage: "Sem conexão",
 		},
 	}
 
@@ -759,28 +814,13 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			if actionControl == nil {
 				t.Fatalf("state should offer the %q action", test.action)
 			}
-			var actionLabel string
-			var actionRole fyne.AccessibleRole
-			var actionIcon string
-			var invoke func()
-			switch button := actionControl.(type) {
-			case *accessibleActionButton:
-				actionLabel = button.AccessibilityLabel()
-				actionRole = button.AccessibilityRole()
-				if button.Icon != nil {
-					actionIcon = button.Icon.Name()
-				}
-				invoke = button.OnTapped
-			case *tappable:
-				actionLabel = button.AccessibilityLabel()
-				actionRole = button.AccessibilityRole()
-				invoke = func() { button.Tapped(nil) }
-			case *toolbarButton:
-				actionLabel = button.AccessibilityLabel()
-				actionRole = button.AccessibilityRole()
-				actionIcon = button.iconResource.Name()
-				invoke = button.onTap
+			button, ok := actionControl.(*tappable)
+			if !ok {
+				t.Fatalf("state action control = %T, want shared accessible text button", actionControl)
 			}
+			actionLabel := button.AccessibilityLabel()
+			actionRole := button.AccessibilityRole()
+			invoke := func() { button.Tapped(nil) }
 			if actionLabel != test.action {
 				t.Errorf("accessible action label = %q, want %q", actionLabel, test.action)
 			}
@@ -799,13 +839,6 @@ func TestNewsStatesOfferClearActionsAndHideTechnicalErrors(t *testing.T) {
 			}
 			if strings.Contains(view.message, "private backend diagnostic") {
 				t.Errorf("user-facing state exposes a technical error: %q", view.message)
-			}
-			if test.showActionIcon {
-				if got, want := actionIcon, iconForAction(test.icon, theme.VariantLight).Name(); got != want {
-					t.Errorf("state action icon = %q, want %q", got, want)
-				}
-			} else if actionIcon != "" {
-				t.Errorf("compact state action should not have an icon, got %q", actionIcon)
 			}
 			if test.name == "no sources" {
 				if statusIcon := findNewsStatusIcon(view.list, iconForAction(iconAddFeed, theme.VariantLight).Name()); statusIcon == nil {

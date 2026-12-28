@@ -23,9 +23,8 @@ func (v *newsView) showMessage(message string) {
 	v.showMessageForColor(message, theme.ColorNameDisabled)
 }
 
-func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, actionIcon iconAction, action func()) {
+func (v *newsView) showActionMessage(message string, colorName fyne.ThemeColorName, actionLabel string, action func()) {
 	v.stateActionLabel = actionLabel
-	v.stateActionIcon = actionIcon
 	v.stateAction = action
 	v.showMessageForAlignment(message, colorName, fyne.TextAlignCenter)
 }
@@ -54,13 +53,12 @@ func (v *newsView) showMessageForVariant(message string, colorName fyne.ThemeCol
 			message,
 			"",
 			v.stateActionLabel,
-			v.stateActionIcon,
 			v.stateAction,
 		)
 		v.list.Objects = []fyne.CanvasObject{container.New(
 			layout.NewCustomPaddedLayout(
-				designSpaceContent,
-				designSpacePage,
+				designSpaceSmall,
+				designSpaceSmall,
 				designSpaceContent,
 				designSpaceContent,
 			), card,
@@ -124,7 +122,6 @@ func (v *newsView) showStatusCardMessage(variant fyne.ThemeVariant, symbol iconA
 	v.messageAlignment = fyne.TextAlignCenter
 	v.messageColorName = colorName
 	v.stateActionLabel = actionLabel
-	v.stateActionIcon = ""
 	v.stateAction = action
 
 	alert := newsStatusCard(
@@ -133,7 +130,6 @@ func (v *newsView) showStatusCardMessage(variant fyne.ThemeVariant, symbol iconA
 		v.message,
 		description,
 		v.stateActionLabel,
-		"",
 		v.stateAction,
 	)
 	v.list.Objects = []fyne.CanvasObject{container.New(
@@ -147,7 +143,7 @@ func (v *newsView) showStatusCardMessage(variant fyne.ThemeVariant, symbol iconA
 	v.list.Refresh()
 }
 
-func newsStatusCard(variant fyne.ThemeVariant, symbol iconAction, title string, description string, actionLabel string, actionIcon iconAction, action func()) fyne.CanvasObject {
+func newsStatusCard(variant fyne.ThemeVariant, symbol iconAction, title string, description string, actionLabel string, action func()) fyne.CanvasObject {
 	titleText := richText(title, theme.ColorNameForeground, typographyArticleTitle)
 	alignLeading := func(text *widget.RichText) {
 		if segment, ok := text.Segments[0].(*widget.TextSegment); ok {
@@ -171,39 +167,24 @@ func newsStatusCard(variant fyne.ThemeVariant, symbol iconAction, title string, 
 	if action != nil && actionLabel != "" {
 		background := canvas.NewRectangle(newsStatusActionSurfaceColor(variant))
 		background.CornerRadius = designRadiusChip
-		if actionIcon == "" {
-			buttonBackground := canvas.NewRectangle(color.Transparent)
-			buttonBackground.CornerRadius = designRadiusChip
-			label := canvas.NewText(actionLabel, systemColorForVariant(theme.ColorNameForeground, variant))
-			label.TextSize = typographyMetadata.size
-			label.TextStyle = typographyMetadata.style
-			button := newTappable(container.NewStack(buttonBackground, label), buttonBackground, action, actionLabel)
-			button.setHoverColor(func() color.Color { return newsStatusActionHoverColor(variant) })
-			actionButton = container.NewStack(
-				background,
-				container.New(
-					layout.NewCustomPaddedLayout(
-						designSpaceLarge,
-						designSpaceLarge,
-						designSpaceLarge,
-						designSpaceLarge,
-					), button,
-				),
-			)
-		} else {
-			button := newAccessibleActionButton(actionLabel, iconForAction(actionIcon, variant), action)
-			actionButton = container.NewStack(
-				background,
-				container.New(
-					layout.NewCustomPaddedLayout(
-						designSpaceInset,
-						designSpaceInset,
-						designSpaceInset,
-						designSpaceInset,
-					), button,
-				),
-			)
-		}
+		buttonBackground := canvas.NewRectangle(color.Transparent)
+		buttonBackground.CornerRadius = designRadiusChip
+		label := canvas.NewText(actionLabel, systemColorForVariant(theme.ColorNameForeground, variant))
+		label.TextSize = typographyMetadata.size
+		label.TextStyle = typographyMetadata.style
+		button := newTappable(container.NewStack(buttonBackground, label), buttonBackground, action, actionLabel)
+		button.setHoverColor(func() color.Color { return newsStatusActionHoverColor(variant) })
+		actionButton = container.NewStack(
+			background,
+			container.New(
+				layout.NewCustomPaddedLayout(
+					designSpaceLarge,
+					designSpaceLarge,
+					designSpaceLarge,
+					designSpaceLarge,
+				), button,
+			),
+		)
 		actionButton = container.NewCenter(actionButton)
 	}
 
@@ -243,7 +224,6 @@ func cacheErrorNotice(variant fyne.ThemeVariant, retry func()) fyne.CanvasObject
 		"Sem conexão",
 		"Mostrando artigos salvos",
 		"Tentar novamente",
-		"",
 		retry,
 	)
 }
@@ -358,7 +338,6 @@ func (v *newsView) render(snapshot articleSnapshot, err error) {
 				"Nenhum artigo por aqui ainda.",
 				theme.ColorNameDisabled,
 				"Atualizar notícias",
-				iconRefresh,
 				v.refreshAction,
 			)
 		}

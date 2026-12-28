@@ -44,7 +44,6 @@ type newsView struct {
 	renderedIsError            bool
 	message                    string
 	stateActionLabel           string
-	stateActionIcon            iconAction
 	stateAction                func()
 	lastUpdated                time.Time
 	lastAttempt                time.Time
