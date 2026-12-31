@@ -341,13 +341,13 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	if got := color.NRGBAModel.Convert(source.Color).(color.NRGBA); got != secondary {
 		t.Errorf("source color = %v, want secondary metadata color %v", got, secondary)
 	}
-	if title.TextSize != typographyArticleTitle.size || title.TextStyle != typographyArticleTitle.style {
+	if title.TextSize != typographySize(typographyArticleTitle) || title.TextStyle != typographyArticleTitle.style {
 		t.Errorf("title typography = size %v, style %+v; want %+v", title.TextSize, title.TextStyle, typographyArticleTitle)
 	}
-	if source.TextSize != typographyMetadata.size || source.TextStyle != typographyMetadata.style {
-		t.Errorf("source typography = size %v, style %+v; want %+v", source.TextSize, source.TextStyle, typographyMetadata)
+	if source.TextSize != typographySize(typographyArticleMetadata) || source.TextStyle != typographyArticleMetadata.style {
+		t.Errorf("source typography = size %v, style %+v; want %+v", source.TextSize, source.TextStyle, typographyArticleMetadata)
 	}
-	if summary.TextSize != typographyArticleSummary.size || summary.TextStyle != typographyArticleSummary.style {
+	if summary.TextSize != typographySize(typographyArticleSummary) || summary.TextStyle != typographyArticleSummary.style {
 		t.Errorf("summary typography = size %v, style %+v; want %+v", summary.TextSize, summary.TextStyle, typographyArticleSummary)
 	}
 	if !title.TextStyle.Bold || title.TextSize <= source.TextSize || title.TextSize <= summary.TextSize {

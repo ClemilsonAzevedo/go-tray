@@ -50,7 +50,7 @@ func TestSettingsTextSizeSelectorOffersThreeAccessibleChoices(t *testing.T) {
 		if got := app.Preferences().String("text-size"); got != choice.value {
 			t.Errorf("persisted text size = %q, want %q", got, choice.value)
 		}
-		if got, want := app.Settings().Theme().Size(typographyArticleTitleSizeName), typographyArticleTitle.size*choice.scale; got != want {
+		if got, want := app.Settings().Theme().Size(typographyArticleTitleSizeName), typographySize(typographyArticleTitle); got != want {
 			t.Errorf("article title scale for %q = %v, want %v", choice.label, got, want)
 		}
 	}

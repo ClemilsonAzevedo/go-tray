@@ -51,6 +51,7 @@ const (
 	typographySettingsMetadataSizeName fyne.ThemeSizeName = "lookNewsSettingsMetadata"
 	typographyArticleTitleSizeName     fyne.ThemeSizeName = "lookNewsArticleTitle"
 	typographyArticleSummarySizeName   fyne.ThemeSizeName = "lookNewsArticleSummary"
+	typographyArticleMetadataSizeName  fyne.ThemeSizeName = "lookNewsArticleMetadata"
 	typographyMetadataSizeName         fyne.ThemeSizeName = "lookNewsTypographyMetadata"
 	typographyStateSizeName            fyne.ThemeSizeName = "lookNewsTypographyState"
 	largerTextPreference                                  = "larger-text"
@@ -70,6 +71,7 @@ var (
 	typographySettingsMetadata = typographyRole{sizeName: typographySettingsMetadataSizeName, size: 13}
 	typographyArticleTitle     = typographyRole{sizeName: typographyArticleTitleSizeName, size: 13, style: fyne.TextStyle{Bold: true}}
 	typographyArticleSummary   = typographyRole{sizeName: typographyArticleSummarySizeName, size: 11}
+	typographyArticleMetadata  = typographyRole{sizeName: typographyArticleMetadataSizeName, size: 10.5}
 	typographyMetadata         = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
 	typographyState            = typographyRole{sizeName: typographyStateSizeName, size: 12}
 )
@@ -199,6 +201,8 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 		return typographySize(typographyArticleTitle)
 	case typographyArticleSummarySizeName:
 		return typographySize(typographyArticleSummary)
+	case typographyArticleMetadataSizeName:
+		return typographySize(typographyArticleMetadata)
 	case typographyMetadataSizeName:
 		return typographySize(typographyMetadata)
 	case typographyStateSizeName:
@@ -249,6 +253,7 @@ func textSizePreferenceValue(app fyne.App) string {
 }
 
 func typographySize(role typographyRole) float32 {
+	role = platformTypographyRole(role)
 	return role.size * currentTypographyScale()
 }
 

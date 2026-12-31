@@ -107,4 +107,4 @@ jobs:
       - name: Test installer transactions
         shell: pwsh
         run: |
-          & .\tests\install-tests.ps1
+          & .\tests\install_test.ps1

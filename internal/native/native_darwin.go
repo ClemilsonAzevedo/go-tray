@@ -211,7 +211,16 @@ static void popoverUsableSize(double *width, double *height) {
   }
 }
 
-static void popoverPlace(uintptr_t p) {
+static int popoverPlacementMetrics(uintptr_t p,
+                                   double *cursorX,
+                                   double *cursorY,
+                                   double *screenMidY,
+                                   double *minX,
+                                   double *maxX,
+                                   double *minY,
+                                   double *maxY,
+                                   double *windowWidth,
+                                   double *windowHeight) {
   @try {
     NSWindow *w = (NSWindow *)p;
     NSPoint mouse = [NSEvent mouseLocation]; // origem canto inferior esquerdo
@@ -219,28 +228,30 @@ static void popoverPlace(uintptr_t p) {
     NSRect available = popoverAvailableRect(scr);
     NSRect wf = w.frame;
 
-    CGFloat gap = 36;
+    *cursorX = mouse.x;
+    *cursorY = mouse.y;
+    *screenMidY = NSMidY(scr.frame);
+    *minX = NSMinX(available);
+    *maxX = NSMaxX(available);
+    *minY = NSMinY(available);
+    *maxY = NSMaxY(available);
+    *windowWidth = wf.size.width;
+    *windowHeight = wf.size.height;
+    return 1;
+  } @catch (NSException *e) {
+    NSLog(@"look-news: popoverPlacementMetrics: %@", e);
+    return 0;
+  }
+}
 
-    // Centraliza no mouse e limita a janela à área útil do monitor.
-    CGFloat x = mouse.x - wf.size.width / 2.0;
-    x = MAX(NSMinX(available), MIN(x, NSMaxX(available) - wf.size.width));
-
-    CGFloat minY = NSMinY(available);
-    CGFloat maxY = NSMaxY(available) - wf.size.height;
-    CGFloat desiredY;
-
-    if (mouse.y > NSMidY(scr.frame)) {
-      desiredY = maxY - gap;
-    } else {
-      desiredY = minY + gap;
-    }
-    CGFloat y = MAX(minY, MIN(desiredY, maxY));
-
+static void popoverShowAt(uintptr_t p, double x, double y) {
+  @try {
+    NSWindow *w = (NSWindow *)p;
     [w setFrameOrigin:NSMakePoint(x, y)];
     [NSApp activateIgnoringOtherApps:YES];
     [w makeKeyAndOrderFront:nil];
   } @catch (NSException *e) {
-    NSLog(@"look-news: popoverPlace: %@", e);
+    NSLog(@"look-news: popoverShowAt: %@", e);
   }
 }
 */
@@ -282,7 +293,40 @@ func nativeInit(ctx any) {
 
 func nativePlace(ctx any) {
 	if p := nsWindowOf(ctx); p != 0 {
-		C.popoverPlace(C.uintptr_t(p))
+		var cursorX, cursorY, screenMidY C.double
+		var minX, maxX, minY, maxY C.double
+		var windowWidth, windowHeight C.double
+		if C.popoverPlacementMetrics(
+			C.uintptr_t(p),
+			&cursorX,
+			&cursorY,
+			&screenMidY,
+			&minX,
+			&maxX,
+			&minY,
+			&maxY,
+			&windowWidth,
+			&windowHeight,
+		) == 0 {
+			return
+		}
+
+		origin, ok := calculateDarwinPopoverOrigin(
+			float64(cursorX),
+			float64(cursorY),
+			float64(screenMidY),
+			darwinPopoverBounds{
+				minX: float64(minX),
+				maxX: float64(maxX),
+				minY: float64(minY),
+				maxY: float64(maxY),
+			},
+			darwinPopoverSize{width: float64(windowWidth), height: float64(windowHeight)},
+		)
+		if !ok {
+			return
+		}
+		C.popoverShowAt(C.uintptr_t(p), C.double(origin.x), C.double(origin.y))
 	}
 }
 
@@ -398,7 +442,8 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 							if visible && !wasVisible {
 								// O clique no ícone causou blur (esconde) e logo depois o
 								// toggle do tray tentou mostrar de novo: trata como "fechar".
-								if time.Since(blurHiddenAt) < toggleGrace {
+								now := time.Now()
+								if shouldSuppressPopoverReopen(visible, wasVisible, now, blurHiddenAt) {
 									w.Hide()
 									if onHide != nil {
 										onHide()
@@ -414,7 +459,7 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 								shownAt = time.Now()
 							}
 
-							if visible && time.Since(shownAt) > focusGrace && !nativeFocused(ctx) {
+							if shouldHidePopoverForBlur(visible, nativeFocused(ctx), time.Now(), shownAt) {
 								w.Hide()
 								if onHide != nil {
 									onHide()
@@ -435,4 +480,12 @@ func StartPopoverPositioner(w fyne.Window, onShow func(fyne.Size), onHide func()
 			timer.Reset(interval)
 		}
 	}()
+}
+
+func shouldSuppressPopoverReopen(visible, wasVisible bool, now, blurHiddenAt time.Time) bool {
+	return visible && !wasVisible && now.Sub(blurHiddenAt) < toggleGrace
+}
+
+func shouldHidePopoverForBlur(visible, focused bool, now, shownAt time.Time) bool {
+	return visible && now.Sub(shownAt) > focusGrace && !focused
 }

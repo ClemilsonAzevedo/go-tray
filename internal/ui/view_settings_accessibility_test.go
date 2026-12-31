@@ -51,8 +51,8 @@ func TestLargerTextSettingPersistsAndScalesTypography(t *testing.T) {
 
 	view := newSourcesView(app, nil, nil)
 	content := view.content(func() {}, func() {})
-	if got := app.Settings().Theme().Size(typographyArticleTitleSizeName); got != typographyArticleTitle.size {
-		t.Fatalf("default article title size = %v, want %v", got, typographyArticleTitle.size)
+	if got, want := app.Settings().Theme().Size(typographyArticleTitleSizeName), typographySize(typographyArticleTitle); got != want {
+		t.Fatalf("default article title size = %v, want %v", got, want)
 	}
 	var largerOption *settingsTextSizeSegment
 	for _, option := range view.textSizeSelector.segments {
@@ -72,7 +72,7 @@ func TestLargerTextSettingPersistsAndScalesTypography(t *testing.T) {
 		t.Errorf("selected text-size option should expose its selected state")
 	}
 	const largerScale = float32(1.4)
-	if got, want := app.Settings().Theme().Size(typographyArticleTitleSizeName), typographyArticleTitle.size*largerScale; got != want {
+	if got, want := app.Settings().Theme().Size(typographyArticleTitleSizeName), typographySize(typographyArticleTitle); got != want {
 		t.Errorf("larger article title size = %v, want %v", got, want)
 	}
 

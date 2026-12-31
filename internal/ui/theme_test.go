@@ -269,6 +269,7 @@ func TestTypographyRolesUseConsistentThemeSizesAndSystemFontFallback(t *testing.
 		{"screen title", typographyScreenTitle, 17, true},
 		{"article title", typographyArticleTitle, 13, true},
 		{"article summary", typographyArticleSummary, 11, false},
+		{"article metadata", typographyArticleMetadata, 10.5, false},
 		{"metadata", typographyMetadata, 10.5, false},
 		{"state", typographyState, 12, false},
 	} {
@@ -279,8 +280,8 @@ func TestTypographyRolesUseConsistentThemeSizesAndSystemFontFallback(t *testing.
 			if test.role.style != (fyne.TextStyle{Bold: test.bold}) {
 				t.Errorf("role style = %+v, want bold=%v", test.role.style, test.bold)
 			}
-			if got := (lookTheme{}).Size(test.role.sizeName); got != test.size {
-				t.Errorf("theme size for role = %v, want %v", got, test.size)
+			if got, want := (lookTheme{}).Size(test.role.sizeName), typographySize(test.role); got != want {
+				t.Errorf("theme size for role = %v, want %v", got, want)
 			}
 		})
 	}

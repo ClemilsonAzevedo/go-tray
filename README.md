@@ -10,7 +10,7 @@
 </div>
 
 <p align="center">
-  <img src="docs/assets/100b8.png" alt="Tela principal do Look News aberta na barra de menus, com a lista de notícias" width="380" />
+  <img src="docs/assets/look-news-popover.png" alt="Tela principal do Look News aberta na barra de menus, com a lista de notícias" width="380" />
 </p>
 
 **Navegação:** [Instalar](#instalar) · [Primeiros passos](#primeiros-passos) · [Recursos](#recursos) · [Configuração](#configuração) · [Desenvolvimento](#desenvolvimento) · [Publicação](#publicação-de-releases)

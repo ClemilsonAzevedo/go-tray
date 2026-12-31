@@ -170,8 +170,7 @@ func newsStatusCard(variant fyne.ThemeVariant, symbol iconAction, title string, 
 		buttonBackground := canvas.NewRectangle(color.Transparent)
 		buttonBackground.CornerRadius = designRadiusChip
 		label := canvas.NewText(actionLabel, systemColorForVariant(theme.ColorNameForeground, variant))
-		label.TextSize = typographyMetadata.size
-		label.TextStyle = typographyMetadata.style
+		applyTypography(label, typographyMetadata)
 		button := newTappable(container.NewStack(buttonBackground, label), buttonBackground, action, actionLabel)
 		button.setHoverColor(func() color.Color { return newsStatusActionHoverColor(variant) })
 		actionButton = container.NewStack(
