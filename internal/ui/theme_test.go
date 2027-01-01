@@ -267,8 +267,8 @@ func TestTypographyRolesUseConsistentThemeSizesAndSystemFontFallback(t *testing.
 		bold bool
 	}{
 		{"screen title", typographyScreenTitle, 17, true},
-		{"article title", typographyArticleTitle, 13, true},
-		{"article summary", typographyArticleSummary, 11, false},
+		{"article title", typographyArticleTitle, 14, true},
+		{"article summary", typographyArticleSummary, 12, false},
 		{"article metadata", typographyArticleMetadata, 10.5, false},
 		{"metadata", typographyMetadata, 10.5, false},
 		{"state", typographyState, 12, false},

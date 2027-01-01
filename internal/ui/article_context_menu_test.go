@@ -111,7 +111,7 @@ func TestArticleContextMenuUsesRoomyVisualStyle(t *testing.T) {
 	}
 }
 
-func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
+func TestArticleReadStatePersistsAndUpdatesIndicatorAndTypography(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -124,14 +124,18 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 		t.Fatal("unread article should show the peach novelty indicator")
 	}
 	state := articleRowStateFor(row)
-	if state == nil || state.readStatus.Text != "Não lida" {
-		t.Fatalf("unread article should show a textual read state, got %#v", state)
+	if state == nil {
+		t.Fatal("article row should expose its state")
 	}
-	sourceWidth := func() float32 {
+	title := findCanvasText(state.body.Objects[1], "Story")
+	if title == nil || !title.TextStyle.Bold {
+		t.Fatal("unread article title should use the stronger weight")
+	}
+	sourceMetadataWidth := func() float32 {
 		header := state.body.Objects[0].(*fyne.Container)
 		return header.Objects[0].MinSize().Width
 	}
-	initialSourceWidth := sourceWidth()
+	initialSourceMetadataWidth := sourceMetadataWidth()
 	if !strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
 		t.Fatalf("unread article accessible name = %q, want unread state", item.AccessibilityLabel())
 	}
@@ -142,11 +146,12 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 	if dot.Visible() {
 		t.Fatal("marking the article as read should hide its novelty indicator immediately")
 	}
-	if got, want := state.readStatus.Text, "Lida"; got != want {
-		t.Errorf("visible read state = %q, want %q", got, want)
+	title = findCanvasText(state.body.Objects[1], "Story")
+	if title == nil || title.TextStyle.Bold {
+		t.Error("read article title should use regular weight")
 	}
-	if got := sourceWidth(); got != initialSourceWidth {
-		t.Errorf("source width after marking article read = %v, want unchanged width %v", got, initialSourceWidth)
+	if got := sourceMetadataWidth(); got != initialSourceMetadataWidth {
+		t.Errorf("source metadata width after marking article read = %v, want unchanged width %v", got, initialSourceMetadataWidth)
 	}
 	if !strings.Contains(item.AccessibilityLabel(), "Estado: lida") || strings.Contains(item.AccessibilityLabel(), "Estado: não lida") {
 		t.Errorf("read article accessible name = %q, want updated read state", item.AccessibilityLabel())
@@ -156,18 +161,21 @@ func TestArticleReadStatePersistsAndUpdatesNewIndicator(t *testing.T) {
 		t.Fatal("a rebuilt article row should restore its persisted read state")
 	}
 	newState := articleRowStateFor(newRow)
-	if newState == nil || newState.readStatus.Text != "Lida" {
-		t.Fatalf("rebuilt article should show its persisted read state, got %#v", newState)
+	if newState == nil {
+		t.Fatal("rebuilt article should expose its persisted read state")
+	}
+	if title := findCanvasText(newState.body.Objects[1], "Story"); title == nil || title.TextStyle.Bold {
+		t.Fatal("rebuilt read article title should use regular weight")
 	}
 	item.contextMenu.Items[3].Action()
 	if articleIsRead(link) || !dot.Visible() {
 		t.Fatal("marking the article unread should clear its state and restore the novelty indicator")
 	}
-	if got, want := state.readStatus.Text, "Não lida"; got != want {
-		t.Errorf("visible unread state = %q, want %q", got, want)
+	if title := findCanvasText(state.body.Objects[1], "Story"); title == nil || !title.TextStyle.Bold {
+		t.Error("unread article title should return to the stronger weight")
 	}
-	if got := sourceWidth(); got != initialSourceWidth {
-		t.Errorf("source width after marking article unread = %v, want original width %v", got, initialSourceWidth)
+	if got := sourceMetadataWidth(); got != initialSourceMetadataWidth {
+		t.Errorf("source metadata width after marking article unread = %v, want original width %v", got, initialSourceMetadataWidth)
 	}
 	header := state.body.Objects[0].(*fyne.Container)
 	availableWidth := state.width - 2*articleRowHorizontalPadding

@@ -70,20 +70,22 @@ func TestArticleAccessibleNameWithNoMetadataContainsActionAndReadState(t *testin
 	}
 }
 
-func TestArticleRowKeepsBrandHoverColor(t *testing.T) {
+func TestArticleRowUsesSystemHoverColor(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
 
-	row := articleTappable(articleRowForVariant(news.Article{Link: "https://example.com"}, nil, theme.VariantLight))
-	if row == nil {
-		t.Fatal("article row should expose its tappable element")
-	}
-	if row.hoverColor == nil {
-		t.Fatal("article row should explicitly preserve its brand hover color")
-	}
-	if got, want := color.NRGBAModel.Convert(row.hoverColor()).(color.NRGBA), color.NRGBAModel.Convert(brandAccentTint(theme.VariantLight, 0x70)).(color.NRGBA); got != want {
-		t.Errorf("article hover color = %v, want preserved brand color %v", got, want)
+	for _, variant := range []fyne.ThemeVariant{theme.VariantLight, theme.VariantDark} {
+		row := articleTappable(articleRowForVariant(news.Article{Link: "https://example.com"}, nil, variant))
+		if row == nil {
+			t.Fatal("article row should expose its tappable element")
+		}
+		if row.hoverColor == nil {
+			t.Fatal("article row should use the shared system hover color")
+		}
+		if got, want := color.NRGBAModel.Convert(row.hoverColor()).(color.NRGBA), color.NRGBAModel.Convert(systemColorForVariant(theme.ColorNameHover, variant)).(color.NRGBA); got != want {
+			t.Errorf("article hover color for variant %v = %v, want system hover color %v", variant, got, want)
+		}
 	}
 }
 
@@ -241,12 +243,12 @@ func TestArticleFieldsFitWithinTwoLines(t *testing.T) {
 	body := paddedContent.Objects[0].(*fyne.Container)
 	header := body.Objects[0].(*fyne.Container)
 	fields := map[string]*fyne.Container{
-		"source":      header.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container),
+		"source":      header.Objects[0].(*fyne.Container).Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"title":       body.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"description": body.Objects[2].(*fyne.Container),
 	}
 	maxWidths := map[string]float32{
-		"source":      textWidth - header.Objects[2].MinSize().Width - header.Objects[4].MinSize().Width - 4*articleHeaderSpacing - articleMetadataDotSize,
+		"source":      textWidth - header.Objects[2].MinSize().Width - 3*articleHeaderSpacing - articleUnreadIndicatorSize,
 		"title":       textWidth - articleExternalIconSize - articleExternalIconSpacing,
 		"description": textWidth,
 	}
@@ -297,7 +299,7 @@ func TestArticleFieldsDoNotReserveBlankLines(t *testing.T) {
 	body := card.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container)
 	header := body.Objects[0].(*fyne.Container)
 	fields := map[string]*fyne.Container{
-		"source":      header.Objects[0].(*fyne.Container).Objects[0].(*fyne.Container),
+		"source":      header.Objects[0].(*fyne.Container).Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"title":       body.Objects[1].(*fyne.Container).Objects[0].(*fyne.Container),
 		"description": body.Objects[2].(*fyne.Container),
 	}
@@ -306,8 +308,8 @@ func TestArticleFieldsDoNotReserveBlankLines(t *testing.T) {
 			t.Errorf("short %s renders %d lines, want only its one line of text", name, len(field.Objects))
 			continue
 		}
-		line := field.Objects[0].(*fyne.Container).Objects[0].(*canvas.Text).Text
-		if line == "" {
+		lines := findCanvasTexts(field)
+		if len(lines) != 1 || lines[0].Text == "" {
 			t.Errorf("short %s line is empty, want the text without a reserved blank line", name)
 		}
 	}
@@ -330,7 +332,7 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	t.Cleanup(app.Quit)
 
 	row := articleRowForVariant(news.Article{Source: "Example", Title: "Story title", Summary: "Story summary"}, func(string) {}, theme.VariantLight)
-	source := findCanvasText(row, "EXAMPLE")
+	source := findCanvasText(row, "Example")
 	title := findCanvasText(row, "Story title")
 	summary := findCanvasText(row, "Story summary")
 	if source == nil || title == nil || summary == nil {
@@ -344,11 +346,20 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	if title.TextSize != typographySize(typographyArticleTitle) || title.TextStyle != typographyArticleTitle.style {
 		t.Errorf("title typography = size %v, style %+v; want %+v", title.TextSize, title.TextStyle, typographyArticleTitle)
 	}
+	if title.TextSize < 14 {
+		t.Errorf("title size = %v, want at least 14 pt for comfortable scanning", title.TextSize)
+	}
 	if source.TextSize != typographySize(typographyArticleMetadata) || source.TextStyle != typographyArticleMetadata.style {
 		t.Errorf("source typography = size %v, style %+v; want %+v", source.TextSize, source.TextStyle, typographyArticleMetadata)
 	}
+	if source.TextSize < 10.5 {
+		t.Errorf("source size = %v, want at least 10.5 pt for readable metadata", source.TextSize)
+	}
 	if summary.TextSize != typographySize(typographyArticleSummary) || summary.TextStyle != typographyArticleSummary.style {
 		t.Errorf("summary typography = size %v, style %+v; want %+v", summary.TextSize, summary.TextStyle, typographyArticleSummary)
+	}
+	if summary.TextSize < 12 {
+		t.Errorf("summary size = %v, want at least 12 pt for comfortable reading", summary.TextSize)
 	}
 	if !title.TextStyle.Bold || title.TextSize <= source.TextSize || title.TextSize <= summary.TextSize {
 		t.Errorf("title typography = size %v, style %+v; want the strongest weight and size", title.TextSize, title.TextStyle)
@@ -365,7 +376,7 @@ func TestArticleFieldsUseEditorialTypography(t *testing.T) {
 	}
 }
 
-func TestArticleHeaderSeparatesCategoryAndHighlightsUnreadStatus(t *testing.T) {
+func TestArticleHeaderGroupsUnreadIndicatorWithSourceAndKeepsTimeTrailing(t *testing.T) {
 	app := fyneTest.NewApp()
 	app.Settings().SetTheme(NewTheme())
 	t.Cleanup(app.Quit)
@@ -382,46 +393,48 @@ func TestArticleHeaderSeparatesCategoryAndHighlightsUnreadStatus(t *testing.T) {
 		t.Fatal("article row should expose its layout state")
 	}
 	header := state.body.Objects[0].(*fyne.Container)
-	if len(header.Objects) != 5 {
-		t.Fatalf("article header contains %d objects, want source, category, time, indicator, and read status", len(header.Objects))
+	if len(header.Objects) != 3 {
+		t.Fatalf("article header contains %d objects, want source/category, spacer, and time", len(header.Objects))
 	}
-	sourceCategory := header.Objects[0].(*fyne.Container)
-	if len(sourceCategory.Objects) != 2 {
-		t.Fatalf("source/category group contains %d objects, want source and category without a separator", len(sourceCategory.Objects))
+	sourceMetadata := header.Objects[0].(*fyne.Container)
+	if findCanvasCircle(sourceMetadata.Objects[0]) != state.indicator {
+		t.Error("unread indicator should lead the source and category metadata")
 	}
-	if findCanvasText(sourceCategory.Objects[0], "GO BLOG") == nil {
-		t.Error("article source should remain a separate header label")
-	}
-	source := findCanvasText(sourceCategory.Objects[0], "GO BLOG")
+	sourceCategory := sourceMetadata.Objects[1].(*fyne.Container)
+	source := findCanvasText(sourceCategory, "Go Blog")
 	if source != nil {
 		textWidth := measuredTextWidth(source.Text, source.TextSize, source.TextStyle)
-		if got := sourceCategory.Objects[0].MinSize().Width; got > textWidth+articleHeaderSpacing {
+		if got := source.MinSize().Width; got > textWidth+articleHeaderSpacing {
 			t.Errorf("source label width = %v, want it close to the rendered text width %v", got, textWidth)
 		}
 	}
-	category := findCanvasText(sourceCategory.Objects[1], "Go")
+	category := findCanvasText(sourceCategory, "Go")
 	if category == nil {
 		t.Error("article category should appear after the source and before publication time")
 	}
 	if findCanvasText(header.Objects[2], "data desconhecida") == nil {
 		t.Error("publication time should follow the category")
 	}
-	if findCanvasCircle(header.Objects[3]) != state.indicator || header.Objects[4] != state.readStatus {
-		t.Error("unread indicator should be adjacent to the read status at the end of the header")
-	}
-	if !state.readStatus.TextStyle.Bold {
-		t.Error("unread status should be bold")
-	}
-	if got, want := color.NRGBAModel.Convert(state.readStatus.Color).(color.NRGBA), color.NRGBAModel.Convert(NewTheme().Color(theme.ColorNameForeground, theme.VariantLight)).(color.NRGBA); got != want {
-		t.Errorf("unread status color = %v, want slightly emphasized foreground %v", got, want)
+	for _, text := range findCanvasTexts(header) {
+		if text.Text == articleReadStateLabel(false) {
+			t.Error("the unread state should be communicated by the leading indicator, not repeated as header text")
+		}
 	}
 	if category != nil && source != nil && category.TextSize >= source.TextSize {
 		t.Errorf("category text size = %v, want less prominence than source text size %v", category.TextSize, source.TextSize)
 	}
 
+	title := findCanvasText(state.body.Objects[1], "Go release")
+	if title == nil || !title.TextStyle.Bold {
+		t.Fatal("unread article title should use the stronger text weight")
+	}
 	state.updateReadState(true)
-	if state.readStatus.TextStyle.Bold {
-		t.Error("read status should return to regular weight")
+	readTitle := findCanvasText(state.body.Objects[1], "Go release")
+	if readTitle == nil || readTitle.TextStyle.Bold {
+		t.Error("read article title should return to the regular text weight")
+	}
+	if state.indicator.Visible() {
+		t.Error("read article should hide its leading unread indicator")
 	}
 }
 
@@ -445,7 +458,8 @@ func TestArticleHeaderTruncatesLongSourceAndCategoryToFit(t *testing.T) {
 		t.Fatal("article row should expose its layout state")
 	}
 	header := state.body.Objects[0].(*fyne.Container)
-	sourceCategory := header.Objects[0].(*fyne.Container)
+	sourceMetadata := header.Objects[0].(*fyne.Container)
+	sourceCategory := sourceMetadata.Objects[1].(*fyne.Container)
 	source := findCanvasTexts(sourceCategory.Objects[0])
 	category := findCanvasTexts(sourceCategory.Objects[1])
 	if len(source) != 1 || len(category) != 1 {

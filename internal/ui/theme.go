@@ -69,8 +69,8 @@ var (
 	typographySettingsHeading  = typographyRole{sizeName: typographySettingsHeadingSizeName, size: 12}
 	typographySettingsRow      = typographyRole{sizeName: typographySettingsRowSizeName, size: 14}
 	typographySettingsMetadata = typographyRole{sizeName: typographySettingsMetadataSizeName, size: 13}
-	typographyArticleTitle     = typographyRole{sizeName: typographyArticleTitleSizeName, size: 13, style: fyne.TextStyle{Bold: true}}
-	typographyArticleSummary   = typographyRole{sizeName: typographyArticleSummarySizeName, size: 11}
+	typographyArticleTitle     = typographyRole{sizeName: typographyArticleTitleSizeName, size: 14, style: fyne.TextStyle{Bold: true}}
+	typographyArticleSummary   = typographyRole{sizeName: typographyArticleSummarySizeName, size: 12}
 	typographyArticleMetadata  = typographyRole{sizeName: typographyArticleMetadataSizeName, size: 10.5}
 	typographyMetadata         = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
 	typographyState            = typographyRole{sizeName: typographyStateSizeName, size: 12}
@@ -182,7 +182,7 @@ func (lookTheme) Font(s fyne.TextStyle) fyne.Resource {
 }
 
 func (lookTheme) Icon(n fyne.ThemeIconName) fyne.Resource {
-	return theme.DefaultTheme().Icon(n)
+	return systemThemeIcon(n, currentThemeVariant())
 }
 
 func (lookTheme) Size(n fyne.ThemeSizeName) float32 {

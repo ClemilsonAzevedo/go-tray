@@ -1211,7 +1211,7 @@ func TestNewsViewRefreshThemeRebuildsExistingArticles(t *testing.T) {
 	assertActionIconResource(t, view.refreshButton.icon.Resource, iconRefresh, theme.VariantDark)
 	assertActionIconResource(t, view.settingsButton.icon.Resource, iconSettings, theme.VariantDark)
 
-	source := findCanvasText(view.list.Objects[0], "EXAMPLE")
+	source := findCanvasText(view.list.Objects[0], "Example")
 	if source == nil {
 		t.Fatal("rebuilt article source text was not found")
 	}

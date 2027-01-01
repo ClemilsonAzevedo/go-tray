@@ -54,6 +54,106 @@ var actionIcons = map[iconAction]iconDefinition{
 	iconOffline:      {symbol: "wifi.slash", fallback: icWifiSlash, color: articleMetadataSecondaryColorName},
 }
 
+var themeIconSymbols = map[fyne.ThemeIconName]string{
+	theme.IconNameCancel:              "xmark.circle",
+	theme.IconNameConfirm:             "checkmark.circle",
+	theme.IconNameDelete:              "trash",
+	theme.IconNameSearch:              "magnifyingglass",
+	theme.IconNameSearchReplace:       "text.magnifyingglass",
+	theme.IconNameMenu:                "line.3.horizontal",
+	theme.IconNameMenuExpand:          "chevron.down",
+	theme.IconNameCheckButton:         "square",
+	theme.IconNameCheckButtonChecked:  "checkmark.square",
+	theme.IconNameCheckButtonFill:     "checkmark.square.fill",
+	theme.IconNameCheckButtonPartial:  "minus.square",
+	theme.IconNameRadioButton:         "circle",
+	theme.IconNameRadioButtonChecked:  "largecircle.fill.circle",
+	theme.IconNameRadioButtonFill:     "largecircle.fill.circle",
+	theme.IconNameColorAchromatic:     "circle.lefthalf.filled",
+	theme.IconNameColorChromatic:      "circle.hexagongrid.fill",
+	theme.IconNameColorPalette:        "paintpalette",
+	theme.IconNameContentAdd:          "plus",
+	theme.IconNameContentRemove:       "minus",
+	theme.IconNameContentCut:          "scissors",
+	theme.IconNameContentCopy:         "doc.on.doc",
+	theme.IconNameContentPaste:        "doc.on.clipboard",
+	theme.IconNameContentClear:        "xmark.circle",
+	theme.IconNameContentRedo:         "arrow.uturn.forward",
+	theme.IconNameContentUndo:         "arrow.uturn.backward",
+	theme.IconNameInfo:                "info.circle",
+	theme.IconNameQuestion:            "questionmark.circle",
+	theme.IconNameWarning:             "exclamationmark.triangle",
+	theme.IconNameError:               "xmark.octagon",
+	theme.IconNameBrokenImage:         "photo",
+	theme.IconNameDocument:            "doc",
+	theme.IconNameDocumentCreate:      "doc.badge.plus",
+	theme.IconNameDocumentPrint:       "printer",
+	theme.IconNameDocumentSave:        "square.and.arrow.down",
+	theme.IconNameDragCornerIndicator: "arrow.up.left.and.arrow.down.right",
+	theme.IconNameMoreHorizontal:      "ellipsis",
+	theme.IconNameMoreVertical:        "ellipsis.vertical",
+	theme.IconNameMailAttachment:      "paperclip",
+	theme.IconNameMailCompose:         "square.and.pencil",
+	theme.IconNameMailForward:         "arrowshape.turn.up.right",
+	theme.IconNameMailReply:           "arrowshape.turn.up.left",
+	theme.IconNameMailReplyAll:        "arrowshape.turn.up.left.2",
+	theme.IconNameMailSend:            "paperplane",
+	theme.IconNameMediaMusic:          "music.note",
+	theme.IconNameMediaPhoto:          "photo",
+	theme.IconNameMediaVideo:          "video",
+	theme.IconNameMediaFastForward:    "forward.end.fill",
+	theme.IconNameMediaFastRewind:     "backward.end.fill",
+	theme.IconNameMediaPause:          "pause.fill",
+	theme.IconNameMediaPlay:           "play.fill",
+	theme.IconNameMediaRecord:         "record.circle",
+	theme.IconNameMediaReplay:         "arrow.counterclockwise",
+	theme.IconNameMediaSkipNext:       "forward.end",
+	theme.IconNameMediaSkipPrevious:   "backward.end",
+	theme.IconNameMediaStop:           "stop.fill",
+	theme.IconNameMoveDown:            "arrow.down",
+	theme.IconNameMoveUp:              "arrow.up",
+	theme.IconNameNavigateBack:        "chevron.left",
+	theme.IconNameNavigateNext:        "chevron.right",
+	theme.IconNameArrowDropDown:       "chevron.down",
+	theme.IconNameArrowDropUp:         "chevron.up",
+	theme.IconNameFile:                "doc",
+	theme.IconNameFileApplication:     "app.dashed",
+	theme.IconNameFileAudio:           "waveform",
+	theme.IconNameFileImage:           "photo",
+	theme.IconNameFileText:            "doc.text",
+	theme.IconNameFileVideo:           "video",
+	theme.IconNameFolder:              "folder",
+	theme.IconNameFolderNew:           "folder.badge.plus",
+	theme.IconNameFolderOpen:          "folder",
+	theme.IconNameHelp:                "questionmark.circle",
+	theme.IconNameHistory:             "clock.arrow.circlepath",
+	theme.IconNameHome:                "house",
+	theme.IconNameSettings:            "gearshape",
+	theme.IconNameStorage:             "externaldrive",
+	theme.IconNameViewZoomFit:         "arrow.up.left.and.arrow.down.right",
+	theme.IconNameViewZoomIn:          "plus.magnifyingglass",
+	theme.IconNameViewZoomOut:         "minus.magnifyingglass",
+	theme.IconNameViewRestore:         "arrow.down.right.and.arrow.up.left",
+	theme.IconNameDownload:            "square.and.arrow.down",
+	theme.IconNameVolumeDown:          "speaker.wave.1",
+	theme.IconNameVolumeMute:          "speaker.slash",
+	theme.IconNameVolumeUp:            "speaker.wave.3",
+	theme.IconNameUpload:              "square.and.arrow.up",
+	theme.IconNameVisibility:          "eye",
+	theme.IconNameVisibilityOff:       "eye.slash",
+	theme.IconNameComputer:            "desktopcomputer",
+	theme.IconNameDesktop:             "macmini",
+	theme.IconNameAccount:             "person.crop.circle",
+	theme.IconNameCalendar:            "calendar",
+	theme.IconNameLogin:               "person.crop.circle.badge.checkmark",
+	theme.IconNameLogout:              "rectangle.portrait.and.arrow.right",
+	theme.IconNameList:                "list.bullet",
+	theme.IconNameGrid:                "square.grid.2x2",
+	theme.IconNameWindowClose:         "xmark",
+	theme.IconNameWindowMaximize:      "arrow.up.left.and.arrow.down.right",
+	theme.IconNameWindowMinimize:      "minus",
+}
+
 type symbolCacheKey struct {
 	symbol       string
 	fallbackName string
@@ -111,6 +211,29 @@ func iconForAction(action iconAction, variant fyne.ThemeVariant) fyne.Resource {
 		tint = theme.DefaultTheme().Color(theme.ColorNameDisabled, variant)
 	}
 	return systemSymbolIcons.icon(definition.symbol, definition.fallback, tint)
+}
+
+func systemThemeIcon(name fyne.ThemeIconName, variant fyne.ThemeVariant) fyne.Resource {
+	fallback := theme.DefaultTheme().Icon(name)
+	symbol, ok := themeIconSymbols[name]
+	if !ok || fallback == nil {
+		return fallback
+	}
+
+	colorName := theme.ColorNameForeground
+	switch name {
+	case theme.IconNameConfirm:
+		colorName = theme.ColorNameSuccess
+	case theme.IconNameDelete, theme.IconNameError:
+		colorName = theme.ColorNameError
+	case theme.IconNameWarning:
+		colorName = theme.ColorNameWarning
+	}
+	tint := systemColorForVariant(colorName, variant)
+	if tint == nil {
+		tint = theme.DefaultTheme().Color(theme.ColorNameForeground, variant)
+	}
+	return systemSymbolIcons.icon(symbol, fallback, tint)
 }
 
 func renderSystemSymbolPNG(symbol string, tint color.NRGBA) ([]byte, bool) {

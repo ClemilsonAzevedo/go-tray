@@ -21,7 +21,7 @@ const (
 	articleExternalIconSize      = 14
 	articleExternalIconSpacing   = 4
 	articleHeaderSpacing         = designSpaceMedium
-	articleMetadataDotSize       = 2.5
+	articleUnreadIndicatorSize   = 6
 )
 
 func articleRow(article news.Article, open func(string)) fyne.CanvasObject {
@@ -82,7 +82,7 @@ func articleRowForVariantWithCategories(
 		},
 		articleRowAccessibilityLabel(article, state.read, state.categoryNames),
 	)
-	tappable.setHoverColor(func() color.Color { return brandAccentTint(variant, 0x70) })
+	tappable.setHoverColor(func() color.Color { return systemColorForVariant(theme.ColorNameHover, variant) })
 	tappable.onHoverChange = state.setHovered
 	state.onReadStateChanged = func(read bool) {
 		tappable.setAccessibilityLabel(articleAccessibilityLabel(article, read))
@@ -131,7 +131,6 @@ type articleRowState struct {
 	variant            fyne.ThemeVariant
 	body               *fyne.Container
 	indicator          *canvas.Circle
-	readStatus         *canvas.Text
 	width              float32
 	scale              float32
 	read               bool
@@ -157,23 +156,12 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 		articleMetadataSecondaryColorName,
 		s.variant,
 	)
-	if s.readStatus == nil {
-		s.readStatus = canvas.NewText("", systemColorForVariant(articleMetadataSecondaryColorName, s.variant))
-	}
-	s.readStatus.Text = articleReadStateLabel(s.read)
-	statusColor := articleMetadataSecondaryColorName
-	if !s.read {
-		statusColor = theme.ColorNameForeground
-	}
-	s.readStatus.Color = systemColorForVariant(statusColor, s.variant)
-	applyTypography(s.readStatus, typographyArticleMetadata)
-	s.readStatus.TextStyle.Bold = !s.read
 	categoryLabel := strings.Join(s.categoryNames, ", ")
 	availableHeaderWidth := max(
 		float32(1),
-		textWidth-updated.MinSize().Width-s.readStatus.MinSize().Width-4*articleHeaderSpacing-articleMetadataDotSize,
+		textWidth-updated.MinSize().Width-3*articleHeaderSpacing-articleUnreadIndicatorSize,
 	)
-	sourceLabel := strings.ToUpper(plainText(s.article.Source))
+	sourceLabel := plainText(s.article.Source)
 	sourceSize := typographySize(typographyArticleMetadata)
 	categorySize := sourceSize * 0.86
 	categoryWidth := float32(0)
@@ -220,20 +208,25 @@ func (s *articleRowState) rebuild(rowWidth float32) {
 	}
 	dot := container.NewCenter(
 		container.NewGridWrap(
-			fyne.NewSize(articleMetadataDotSize, articleMetadataDotSize),
+			fyne.NewSize(articleUnreadIndicatorSize, articleUnreadIndicatorSize),
 			s.indicator,
 		),
 	)
-	headerObjects := []fyne.CanvasObject{sourceAndCategory, layout.NewSpacer(), updated, dot, s.readStatus}
+	sourceMetadata := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), dot, sourceAndCategory)
+	headerObjects := []fyne.CanvasObject{sourceMetadata, layout.NewSpacer(), updated}
 	header := container.New(layout.NewCustomPaddedHBoxLayout(articleHeaderSpacing), headerObjects...)
 
 	titleWidth := max(float32(1), textWidth-articleExternalIconSize-articleExternalIconSpacing)
+	titleStyle := typographyArticleTitle.style
+	if s.read {
+		titleStyle.Bold = false
+	}
 	title := clampedText(
 		plainText(s.article.Title),
 		titleWidth,
 		typographySize(typographyArticleTitle),
 		systemColorForVariant(theme.ColorNameForeground, s.variant),
-		typographyArticleTitle.style,
+		titleStyle,
 	)
 	if s.externalLinkIcon == nil {
 		s.externalLinkIcon = canvas.NewImageFromResource(iconForAction(iconExternalLink, s.variant))
@@ -277,10 +270,6 @@ func (s *articleRowState) updateReadState(read bool) {
 		} else {
 			s.indicator.Show()
 		}
-	}
-	if s.readStatus != nil {
-		s.readStatus.Text = articleReadStateLabel(read)
-		s.readStatus.Refresh()
 	}
 	if s.onReadStateChanged != nil {
 		s.onReadStateChanged(read)
