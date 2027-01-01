@@ -10,7 +10,7 @@ package native
 
 static void *lookNewsSystemFontData(int style) {
   @autoreleasepool {
-    NSFontWeight weight = (style & 1) != 0 ? NSFontWeightBold : NSFontWeightRegular;
+    NSFontWeight weight = (style & 1) != 0 ? NSFontWeightBold : NSFontWeightMedium;
     NSFont *font = (style & 4) != 0
       ? [NSFont monospacedSystemFontOfSize:0 weight:weight]
       : [NSFont systemFontOfSize:0 weight:weight];
@@ -125,14 +125,14 @@ func macSystemFontResourceName(style fyne.TextStyle) string {
 	if style.Monospace {
 		family = "SF-Mono"
 	}
-	weight := "Regular"
+	weight := "Medium"
 	switch {
 	case style.Bold && style.Italic:
 		weight = "Bold-Italic"
 	case style.Bold:
 		weight = "Bold"
 	case style.Italic:
-		weight = "Italic"
+		weight = "Medium-Italic"
 	}
 	return family + "-" + weight
 }

@@ -9,21 +9,29 @@ import (
 )
 
 func TestSystemFontResourceLoadsMacSystemFontStyles(t *testing.T) {
-	for name, style := range map[string]fyne.TextStyle{
-		"regular":     {},
-		"bold":        {Bold: true},
-		"italic":      {Italic: true},
-		"bold italic": {Bold: true, Italic: true},
-		"monospaced":  {Monospace: true},
-	} {
+	tests := []struct {
+		name             string
+		style            fyne.TextStyle
+		wantResourceName string
+	}{
+		{name: "regular", wantResourceName: "SF-Pro-Medium"},
+		{name: "bold", style: fyne.TextStyle{Bold: true}, wantResourceName: "SF-Pro-Bold"},
+		{name: "italic", style: fyne.TextStyle{Italic: true}, wantResourceName: "SF-Pro-Medium-Italic"},
+		{name: "bold italic", style: fyne.TextStyle{Bold: true, Italic: true}, wantResourceName: "SF-Pro-Bold-Italic"},
+		{name: "monospaced", style: fyne.TextStyle{Monospace: true}, wantResourceName: "SF-Mono-Medium"},
+	}
+	for _, test := range tests {
 		t.Run(
-			name, func(t *testing.T) {
-				resource := SystemFontResource(style)
+			test.name, func(t *testing.T) {
+				resource := SystemFontResource(test.style)
 				if resource == nil {
-					if style.Monospace {
+					if test.style.Monospace {
 						t.Skip("macOS does not expose SF Mono as a readable font resource")
 					}
 					t.Fatal("system font resource is nil")
+				}
+				if got := resource.Name(); got != test.wantResourceName {
+					t.Errorf("system font resource name = %q, want %q", got, test.wantResourceName)
 				}
 				data := resource.Content()
 				if len(data) < 4 {

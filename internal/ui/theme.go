@@ -23,57 +23,17 @@ type semanticColors struct {
 	error               color.Color
 }
 
-type typographyRole struct {
-	sizeName fyne.ThemeSizeName
-	size     float32
-	style    fyne.TextStyle
-}
-
 type lookTheme struct {
 	light semanticColors
 	dark  semanticColors
 }
 
 const (
-	articleAccentColorName            fyne.ThemeColorName = "lookNewsArticleAccent"
-	articleSummaryColorName           fyne.ThemeColorName = "lookNewsArticleSummary"
-	articleMetadataSecondaryColorName fyne.ThemeColorName = "lookNewsMetadataSecondary"
-	articleMetadataTertiaryColorName  fyne.ThemeColorName = "lookNewsMetadataTertiary"
-	articleSeparatorColorName         fyne.ThemeColorName = "lookNewsArticleSeparator"
-	statusMetadataColorName           fyne.ThemeColorName = "lookNewsStatusMetadata"
-)
-
-const (
-	typographyScreenTitleSizeName      fyne.ThemeSizeName = "lookNewsScreenTitle"
-	typographySettingsTitleSizeName    fyne.ThemeSizeName = "lookNewsSettingsTitle"
-	typographySettingsHeadingSizeName  fyne.ThemeSizeName = "lookNewsSettingsHeading"
-	typographySettingsRowSizeName      fyne.ThemeSizeName = "lookNewsSettingsRow"
-	typographySettingsMetadataSizeName fyne.ThemeSizeName = "lookNewsSettingsMetadata"
-	typographyArticleTitleSizeName     fyne.ThemeSizeName = "lookNewsArticleTitle"
-	typographyArticleSummarySizeName   fyne.ThemeSizeName = "lookNewsArticleSummary"
-	typographyArticleMetadataSizeName  fyne.ThemeSizeName = "lookNewsArticleMetadata"
-	typographyMetadataSizeName         fyne.ThemeSizeName = "lookNewsTypographyMetadata"
-	typographyStateSizeName            fyne.ThemeSizeName = "lookNewsTypographyState"
-	largerTextPreference                                  = "larger-text"
-	textSizePreference                                    = "text-size"
-	standardTextSize                                      = "standard"
-	largeTextSize                                         = "large"
-	largerTextSize                                        = "larger"
-	largerTextScale                    float32            = 1.2
-	largestTextScale                   float32            = 1.4
-)
-
-var (
-	typographyScreenTitle      = typographyRole{sizeName: typographyScreenTitleSizeName, size: 17, style: fyne.TextStyle{Bold: true}}
-	typographySettingsTitle    = typographyRole{sizeName: typographySettingsTitleSizeName, size: 20, style: fyne.TextStyle{Bold: true}}
-	typographySettingsHeading  = typographyRole{sizeName: typographySettingsHeadingSizeName, size: 12}
-	typographySettingsRow      = typographyRole{sizeName: typographySettingsRowSizeName, size: 14}
-	typographySettingsMetadata = typographyRole{sizeName: typographySettingsMetadataSizeName, size: 13}
-	typographyArticleTitle     = typographyRole{sizeName: typographyArticleTitleSizeName, size: 14, style: fyne.TextStyle{Bold: true}}
-	typographyArticleSummary   = typographyRole{sizeName: typographyArticleSummarySizeName, size: 12}
-	typographyArticleMetadata  = typographyRole{sizeName: typographyArticleMetadataSizeName, size: 10.5}
-	typographyMetadata         = typographyRole{sizeName: typographyMetadataSizeName, size: 10.5}
-	typographyState            = typographyRole{sizeName: typographyStateSizeName, size: 12}
+	largerTextPreference = "larger-text"
+	textSizePreference   = "text-size"
+	standardTextSize     = "standard"
+	largeTextSize        = "large"
+	largerTextSize       = "larger"
 )
 
 // NewTheme returns the system-adaptive Fyne theme with slightly roomier spacing.
@@ -208,13 +168,13 @@ func (lookTheme) Size(n fyne.ThemeSizeName) float32 {
 	case typographyStateSizeName:
 		return typographySize(typographyState)
 	case theme.SizeNameText:
-		return 14 * currentTypographyScale()
+		return designFontSizeDefault * currentTypographyScale()
 	case theme.SizeNamePadding:
 		return designSpaceMedium
 	case theme.SizeNameInnerPadding:
 		return designSpaceLarge
 	case theme.SizeNameInlineIcon:
-		return 22
+		return designSizeInlineIcon
 	case theme.SizeNameMenuRadius:
 		return designRadiusControl
 	}
